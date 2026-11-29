@@ -77,6 +77,12 @@ The build uses the checked-in catalog and downloads card artwork once. Set
 `HOLOCRON_ART_CACHE` to a directory containing original image files named by
 the SHA-256 hash of each source URL plus `.img` to build without downloading.
 The build writes optimized WebP artwork and the static app to `dist/`.
+
+Every pull request must raise the patch, minor, or major version in
+`package.json`, `package-lock.json`, and `modern/lib/version.ts`. The PR version
+check compares it with the base branch and verifies all three agree. Run
+`npm version patch --no-git-tag-version` and update `modern/lib/version.ts`
+when preparing a patch release.
 `npm start` serves those files only on `127.0.0.1:41731`. `npm run
 start:sync` runs the separate loopback sync API on `127.0.0.1:41732`, and
 `npm run start:cloud` runs the static app and sync API together on `PORT`
