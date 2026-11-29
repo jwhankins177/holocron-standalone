@@ -201,7 +201,14 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
    if(!response.ok)throw Error('Could not load the bundled catalog.');
    const bundled=validateCatalog(await response.json());
    let latest=bundled;
-   try{const cached=await readCachedCatalog();latest=cached?validateCatalog(cached):bundled}catch(error){if(!cancelled)setError(error instanceof Error?error.message:'The cached catalog could not be read.')}
+   try{
+    const cached=await readCachedCatalog();
+    if(cached){
+     const validated=validateCatalog(cached);
+     if(Date.parse(validated.updated)>Date.parse(bundled.updated)) latest=validated;
+     else await cacheCatalog(bundled);
+    }
+   }catch(error){if(!cancelled)setError(error instanceof Error?error.message:'The cached catalog could not be read.')}
    if(cancelled)return;
    catalogDate.current=Date.parse(latest.updated)||0;
    setCatalog(latest);
