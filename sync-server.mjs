@@ -64,12 +64,17 @@ async function hashPassword(password,salt) {
   return Buffer.from(result).toString('hex');
 }
 
-function updateCatalog(catalog,upstreamCards,upstreamSets,updated) {
+export function updateCatalog(catalog,upstreamCards,upstreamSets,updated) {
   if (!Array.isArray(upstreamCards)||upstreamCards.length===0||upstreamCards.length>30000||
       !Array.isArray(upstreamSets)||upstreamSets.length>500) {
     throw Object.assign(Error('SWU-DB returned an invalid card catalog.'),{status:502});
   }
   const cardsById=new Map();
+  const normalByCore=new Map();
+  const coreOf=source=>`${source.Set}|${source.Name}|${source.Subtitle||''}|${source.Type}`;
+  for (const source of upstreamCards) {
+    if (source.VariantType==='Normal') normalByCore.set(coreOf(source),catalogCardId(source.Set,source.Number));
+  }
   for (const source of upstreamCards) {
     if (typeof source.Set!=='string'||typeof source.Number!=='string'&&typeof source.Number!=='number'||
         typeof source.Name!=='string'||typeof source.Type!=='string') {
@@ -85,17 +90,17 @@ function updateCatalog(catalog,upstreamCards,upstreamSets,updated) {
       keywords:Array.isArray(source.Keywords)?source.Keywords.map(titleCase):[],
       cost:nullableNumber(source.Cost),power:nullableNumber(source.Power),hp:nullableNumber(source.HP),
       arena:Array.isArray(source.Arenas)?source.Arenas.join(', '):'',rarity:source.Rarity||'',artist:source.Artist||'',
-      variant:'Normal',image:source.FrontArt||'',back:source.BackArt||'',text,backText:source.BackText||'',
+      variant:source.VariantType||'Normal',image:source.FrontArt||'',back:source.BackArt||'',text,backText:source.BackText||'',
       epic:source.EpicAction||'',unique:source.Unique===true,core:`${source.Name}|${source.Subtitle||''}|${source.Type}`,
-      canonical:id,foilOnly:false,
+      canonical:normalByCore.get(coreOf(source))||id,foilOnly:/foil/i.test(source.VariantType||''),
     };
     cardsById.set(id,card);
   }
   const cards=catalog.cards.map(card=>{
-    const source=cardsById.get(card.canonical);
+    const source=cardsById.get(card.id)||cardsById.get(card.canonical);
     if (!source) return card;
     return {...source,id:card.id,number:card.number,variant:card.variant,image:card.image||source.image,
-      back:card.back||source.back,foilOnly:card.foilOnly===true};
+      back:card.back||source.back,canonical:card.canonical,foilOnly:card.foilOnly===true};
   });
   const knownIds=new Set(cards.map(card=>card.id));
   for (const [id,card] of cardsById) if (!knownIds.has(id)) cards.push(card);
@@ -266,7 +271,21 @@ export function createSyncServer({
         ]);
         if (!cardsResponse.ok||!setsResponse.ok) throw Object.assign(Error('SWU-DB could not be reached. Try again later.'),{status:502});
         const cardsPayload=await cardsResponse.json(),setsPayload=await setsResponse.json();
-        const refreshed=updateCatalog(catalog,cardsPayload.data,setsPayload,new Date().toISOString());
+        const cardsById=new Map((cardsPayload.data||[]).map(card=>[catalogCardId(card.Set,card.Number),card]));
+        // The broad search returns standard printings only. Query each set for its
+        // numbered alternate printings; do not infer their IDs from offsets.
+        const knownIds=new Set(catalog.cards.map(card=>card.id));
+        const newSets=new Set((cardsPayload.data||[]).filter(card=>!knownIds.has(catalogCardId(card.Set,card.Number))).map(card=>card.Set));
+        const latestBase=setsPayload.filter(set=>set.isBaseSet).sort((a,b)=>Date.parse(a.releaseDate)-Date.parse(b.releaseDate)).at(-1)?.setId;
+        const printingSets=setsPayload.filter(set=>set.setId===latestBase||newSets.has(set.setId));
+        await Promise.all(printingSets.map(async set=>{
+            const response=await fetchImpl(`https://api.swu-db.com/cards/search?q=${encodeURIComponent(`set:${set.setId} variant:all`)}`,{signal:AbortSignal.timeout(30000)});
+            if (!response.ok) throw Object.assign(Error(`Could not refresh ${set.setId} printings.`),{status:502});
+            const payload=await response.json();
+            if (!Array.isArray(payload.data)) throw Object.assign(Error(`Invalid ${set.setId} printings.`),{status:502});
+            for (const card of payload.data) if(card.Set===set.setId) cardsById.set(catalogCardId(card.Set,card.Number),card);
+        }));
+        const refreshed=updateCatalog(catalog,[...cardsById.values()],setsPayload,new Date().toISOString());
         return json(response,200,refreshed,cors);
       }
       if (pathname==='/api/auth/register' && request.method==='POST') {

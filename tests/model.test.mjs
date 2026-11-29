@@ -4,6 +4,14 @@ import {readFileSync} from 'node:fs';
 import {parseCollection,exportCollection,mergeCollection,parseDeck,deckExport,aspectPenalty,probability,deckWarnings,validateBackup,createBackup,toggleFavorite} from '../modern/lib/model.ts';
 import {forceTableDeckUrl} from '../modern/lib/model.ts';
 const catalog=JSON.parse(readFileSync(new URL('../public/catalog.json',import.meta.url)));
+test('bundled Icons catalog includes scanned alternate printings',()=>{
+ const byId=new Map(catalog.cards.map(card=>[card.id,card]));
+ assert.equal(byId.get('IC27_207')?.variant,'Hyperspace');
+ assert.equal(byId.get('IC27_207')?.canonical,'IC27_018');
+ assert.equal(byId.get('IC27_414')?.variant,'Hyperspace Foil');
+ assert.equal(byId.get('IC27_414')?.foilOnly,true);
+ assert.equal(byId.get('IC27_432')?.canonical,'IC27_065');
+});
 const byId=new Map(catalog.cards.map(c=>[c.id,c]));
 test('CSV roundtrip retains foil, alternate printing, unknown card, and quantities',()=>{const input='\uFEFFSet,CardNumber,Count,IsFoil\r\nSOR,5,2,FALSE\r\nSOR,005,1,TRUE\r\nJTL,320,3,FALSE\r\nXYZ,999,1,FALSE';const rows=parseCollection(input);assert.equal(rows[0].id,'SOR_005');assert.deepEqual(parseCollection(exportCollection(rows)),rows);assert.equal(mergeCollection(rows,rows)[0].count,4)});
 test('Invalid imports fail before mutation',()=>{for(const s of ['Set,CardNumber,Count,IsFoil\nSOR,005,-1,FALSE','Set,CardNumber,Count,IsFoil\nSOR,005,3,maybe','Set,CardNumber,Count,IsFoil\nSOR,005,3.5,FALSE'])assert.throws(()=>parseCollection(s))});

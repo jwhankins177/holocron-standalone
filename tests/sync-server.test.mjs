@@ -241,10 +241,12 @@ test('catalog refresh imports current SWU-DB data while preserving local printin
   const upstreamCards=[
     {Set:'SOR',Number:'059',Name:'2-1B Surgical Droid',Type:'Unit',Aspects:['Vigilance'],Traits:['DROID'],Keywords:[],Arenas:['Ground'],Cost:'1',Power:'1',HP:'3',FrontText:'Updated rules text.',DoubleSided:false,Rarity:'Common',Unique:false,Artist:'Hoan Nguyen',VariantType:'Normal',FrontArt:'https://cards.example.test/SOR/059.png'},
     {Set:'ZZZ',Number:'1',Name:'New Card',Type:'Unit',Aspects:[],Traits:[],Keywords:[],Arenas:['Ground'],Cost:'2',Power:'2',HP:'2',FrontText:'New card text.',DoubleSided:false,Rarity:'Common',Unique:false,Artist:'Unknown',VariantType:'Normal',FrontArt:'https://cards.example.test/ZZZ/001.png'},
+    {Set:'ZZZ',Number:'201',Name:'New Card',Type:'Unit',Aspects:[],Traits:[],Keywords:[],Arenas:['Ground'],Cost:'2',Power:'2',HP:'2',FrontText:'New card text.',DoubleSided:false,Rarity:'Common',Unique:false,Artist:'Unknown',VariantType:'Hyperspace',FrontArt:'https://cards.example.test/ZZZ/201.png'},
+    {Set:'ZZZ',Number:'401',Name:'New Card',Type:'Unit',Aspects:[],Traits:[],Keywords:[],Arenas:['Ground'],Cost:'2',Power:'2',HP:'2',FrontText:'New card text.',DoubleSided:false,Rarity:'Common',Unique:false,Artist:'Unknown',VariantType:'Hyperspace Foil',FrontArt:'https://cards.example.test/ZZZ/401.png'},
   ];
   const fetchImpl=async url=>new Response(JSON.stringify(String(url).endsWith('/sets')
     ?[{setId:'ZZZ',fullName:'New Set'}]
-    :{data:upstreamCards}),{status:200,headers:{'Content-Type':'application/json'}});
+    :{data:String(url).includes('variant%3Aall')?upstreamCards:upstreamCards.slice(0,2)}),{status:200,headers:{'Content-Type':'application/json'}});
   const base=await startServer(t,{fetchImpl});
   const response=await fetch(base+'/api/catalog/refresh',{method:'POST'});
   assert.equal(response.status,200);
@@ -256,5 +258,8 @@ test('catalog refresh imports current SWU-DB data while preserving local printin
   assert.equal(hyperspace.variant,'Hyperspace');
   assert.equal(hyperspace.image,'https://cdn.swu-db.com/images/cards/SOR/324.png');
   assert.equal(catalog.cards.find(card=>card.id==='ZZZ_001').name,'New Card');
+  assert.equal(catalog.cards.find(card=>card.id==='ZZZ_201').canonical,'ZZZ_001');
+  assert.equal(catalog.cards.find(card=>card.id==='ZZZ_201').variant,'Hyperspace');
+  assert.equal(catalog.cards.find(card=>card.id==='ZZZ_401').foilOnly,true);
   assert.ok(catalog.sets.some(set=>set.code==='ZZZ'&&set.name==='New Set'));
 });
