@@ -1,4 +1,5 @@
 'use client';
+import CardIntelligenceLab from './CardIntelligenceLab';
 import {collectionAchievements} from './lib/insights';
 import HighlightOptions,{HighlightProvider,useCardHighlight,HighlightBadge} from './HighlightOptions';
 import {highlightSettings} from './lib/highlights';
@@ -166,6 +167,7 @@ export default function Home(){
  const openSavedDeck=(deck:Deck)=>{nav('deck');setDeckId(deck.uid);setDeckView('cards')};
  function savePractice(notes:PracticeNotes){return update({...current.current,playRecords:{matches:current.current.playRecords?.matches??[],practice:[...(current.current.playRecords?.practice??[]).filter(p=>p.deckId!==notes.deckId),notes]}})}
  function recordMatch(record:MatchRecord){return update({...current.current,playRecords:saveMatch(current.current.playRecords,record)})}
+ const [betaOpen,setBetaOpen]=useState(false);
  const optionsRef=useRef<HTMLDetailsElement>(null);
  useEffect(()=>{try{localStorage.setItem('holocron-tools-deck',toolsDeckId);localStorage.setItem('holocron-tools-mode',toolsMode)}catch{}},[toolsDeckId,toolsMode]);
  useEffect(()=>{window.scrollTo(0,0)},[tab,deckId,deckView,toolsPanel]);
@@ -711,7 +713,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
  const headerSyncState=!syncToken?'disconnected':!loaded?'checking':remoteConflict||syncFailed?'conflict':!syncStatus?'never':hasLocalSyncChanges?'pending':'synced';
  const headerSyncLabel=headerSyncState==='disconnected'?'Not connected':headerSyncState==='checking'?'Checking…':headerSyncState==='conflict'?'Needs attention':headerSyncState==='never'?'Not synced yet':headerSyncState==='pending'?'Changes not synced':'In sync';
  const lastSyncedLabel=elapsedSync(syncStatus?.lastSyncedAt||null);
- return <CardValueProvider value={cardValues}><HighlightProvider value={{settings:cardHighlights,context:{premierIds,ownedByCore:owned,deckCores}}}><div className="shell"><header className="workspace-header">
+ return <CardValueProvider value={cardValues}><HighlightProvider value={{settings:cardHighlights,context:{premierIds,ownedByCore:owned,deckCores}}}><div className="shell">{betaOpen&&<Modal label="Card Intelligence Lab" onDismiss={()=>setBetaOpen(false)}><CardIntelligenceLab cards={cards} decks={workspace.decks} onClose={()=>setBetaOpen(false)}/></Modal>}<header className="workspace-header">
   <div className="workspace-navigation"><button className="brand" aria-label="Holocron Standalone home" onClick={()=>nav(homePage)}><img className="brand-icon standalone-icon" src="./standalone-icon-192.png" alt="" width={44} height={44}/><span>HOLOCRON<small>STANDALONE</small><small className="site-version">v{APP_VERSION}</small></span></button><nav aria-label="Workspace">
    <button className={tab==='collection'?'selected':''} aria-current={tab==='collection'?'page':undefined} onClick={()=>nav('collection')}><Library size={19}/>My collection<span>{count(workspace.collection).toLocaleString()}</span></button>
    <button className={tab==='decks'||tab==='deck'?'selected':''} aria-current={tab==='decks'||tab==='deck'?'page':undefined} onClick={()=>nav('decks')}><Layers size={19}/>My decks<span>{workspace.decks.length}</span></button>
@@ -727,6 +729,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
     </div>
     <div className="options-section"><strong>Workspace</strong><button onClick={()=>optionAction(()=>{setSyncMessage('');setSyncOpen(true)})}><RotateCw size={15}/>Sync, backups & card updates</button><button disabled={!loaded||!historyItems.length} onClick={()=>optionAction(()=>setHistoryOpen(true))}><RotateCw size={15}/>History ({historyItems.length})</button><button onClick={()=>optionAction(()=>nav('updates'))}>Release updates</button></div>
     <div className="options-section"><strong>Display</strong><label className="home-page-setting">Home page<select aria-label="Home page" value={homePage} onChange={event=>chooseHomePage(normalizeHomePage(event.target.value))}>{homePageOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><small>Opens at startup and when you select the Holocron logo.</small></label><HighlightOptions disabled={!loaded} value={cardHighlights} onChange={next=>preferences({highlight:next,rarityBorders:false})}/><button disabled={!loaded} aria-pressed={showDeckMembership} onClick={()=>preferences({showDeckMembership:!showDeckMembership})}>Show decks on cards {showDeckMembership?'On':'Off'}</button><button disabled={!loaded} aria-pressed={cardValues.enabled} onClick={()=>preferences({showCardValues:!cardValues.enabled})}>Show card values {cardValues.enabled?'On':'Off'}</button><ThemePicker theme={theme} disabled={!loaded} onSelect={next=>preferences({theme:next})}/></div>
+    <div className="options-section"><strong>Beta</strong><button onClick={()=>optionAction(()=>setBetaOpen(true))}>Card Intelligence Lab</button></div>
     <div className="options-status"><HardDrive size={15}/><span>{status}</span>{status==='Unsaved changes'&&<button onClick={()=>void flush()}>Retry</button>}</div><div className="options-version">Holocron {siteVersion}</div>
    </div></details>
   </nav></div>
