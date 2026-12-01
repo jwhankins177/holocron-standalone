@@ -584,7 +584,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
   try{localStorage.setItem('holocron-auto-sync',String(enabled));setAutoSync(enabled);autoAttempt.current=''}
   catch{setSyncMessage('Unable to save the automatic sync setting on this device.')}
  }
- function openHeaderSync(){
+ function openSync(){
   setSyncMessage('');
   setSyncOpen(true);
   if(syncToken)void syncWorkspace();
@@ -708,8 +708,8 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
  function openDeckSection(value:string){setDeckView(value);resetFilters();if(value==='build')setView('grid')}
  function metricJump(target:'all'|'unique'|'foil'|'catalog'|'sets'|'prints'){resetFilters();if(target==='foil')setFinish('foil');if(target==='unique')setView('table');if(target==='prints')setAllPrintings(true);requestAnimationFrame(()=>{document.getElementById('card-results')?.scrollIntoView({block:'start'});if(target==='sets'){const panel=document.querySelector('.filter-panel') as HTMLDetailsElement|null;if(panel)panel.open=true;(document.querySelector('select[aria-label="Set"]') as HTMLSelectElement|null)?.focus()}})}
  const hasLocalSyncChanges=syncStatus!==null&&(revision.current!==syncStatus.localRevision||!!pending.current||saving.current);
- const headerSyncState=!syncToken?'disconnected':!loaded?'checking':remoteConflict||syncFailed?'conflict':!syncStatus?'never':hasLocalSyncChanges?'pending':'synced';
- const headerSyncLabel=headerSyncState==='disconnected'?'Not connected':headerSyncState==='checking'?'Checking…':headerSyncState==='conflict'?'Needs attention':headerSyncState==='never'?'Not synced yet':headerSyncState==='pending'?'Changes not synced':'In sync';
+ const workspaceSyncState=!syncToken?'disconnected':!loaded?'checking':remoteConflict||syncFailed?'conflict':!syncStatus?'never':hasLocalSyncChanges?'pending':'synced';
+ const workspaceSyncLabel=workspaceSyncState==='disconnected'?'Not connected':workspaceSyncState==='checking'?'Checking…':workspaceSyncState==='conflict'?'Needs attention':workspaceSyncState==='never'?'Not synced yet':workspaceSyncState==='pending'?'Changes not synced':'In sync';
  const lastSyncedLabel=elapsedSync(syncStatus?.lastSyncedAt||null);
  return <CardValueProvider value={cardValues}><HighlightProvider value={{settings:cardHighlights,context:{premierIds,ownedByCore:owned,deckCores}}}><div className="shell"><header className="workspace-header">
   <div className="workspace-navigation"><button className="brand" aria-label="Holocron Standalone home" onClick={()=>nav(homePage)}><img className="brand-icon standalone-icon" src="./standalone-icon-192.png" alt="" width={44} height={44}/><span>HOLOCRON<small>STANDALONE</small><small className="site-version">v{APP_VERSION}</small></span></button><nav aria-label="Workspace">
@@ -725,17 +725,16 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
      {tab==='deck'&&active&&<><FavoriteButton active={favorites.decks.includes(active.uid)} label={active.name} disabled={!loaded} onClick={()=>optionAction(()=>favorite('decks',active.uid))}/><button onClick={()=>optionAction(()=>{void copyDeck()})}><Copy size={15}/>Copy deck JSON</button><button onClick={()=>optionAction(exportDeck)}><Download size={15}/>Export deck JSON</button><button onClick={()=>optionAction(play)}><Play size={15}/>Play on ForceTable</button></>}
      {tab==='lists'&&selectedList&&<><button disabled={!catalog||!selectedList.cards.length} onClick={()=>optionAction(()=>downloadList('csv'))}><Download size={15}/>Export list CSV</button><button disabled={!catalog||!selectedList.cards.length} onClick={()=>optionAction(()=>downloadList('json'))}><Download size={15}/>Export list JSON</button><button disabled={!catalog||!selectedList.cards.length} onClick={()=>optionAction(()=>setMassEntry({name:selectedList.name,...exportMassEntry(selectedList,byId)}))}><Copy size={15}/>TCGplayer Mass Entry</button><button onClick={()=>optionAction(()=>{const name=prompt('Rename list',selectedList.name);if(name?.trim())update({...current.current,lists:lists.map(l=>l.uid===listId?{...l,name:name.trim().slice(0,200)}:l)})})}>Rename list</button><button className="danger" onClick={()=>optionAction(()=>{if(confirm('Delete this list? Your cards and decks will stay unchanged.')){update({...current.current,lists:lists.filter(l=>l.uid!==listId)});setListId('')}})}>Delete list</button></>}
     </div>
-    <div className="options-section"><strong>Workspace</strong><button onClick={()=>optionAction(()=>{setSyncMessage('');setSyncOpen(true)})}><RotateCw size={15}/>Sync, backups & card updates</button><button disabled={!loaded||!historyItems.length} onClick={()=>optionAction(()=>setHistoryOpen(true))}><RotateCw size={15}/>History ({historyItems.length})</button><button onClick={()=>optionAction(()=>nav('updates'))}>Release updates</button></div>
+    <div className="options-section"><strong>Workspace</strong>
+     <button className="primary" aria-label="Sync workspace" disabled={syncBusy||!!syncToken&&(!loaded||!!pending.current||saving.current)} onClick={()=>optionAction(openSync)}><RotateCw size={15}/>{syncBusy?'Working…':'Sync'}</button>
+     <div className="workspace-sync-status" data-state={workspaceSyncState} title="In-sync status reflects the last successful sync. Press Sync to check for changes from another device.">
+      <strong className="workspace-sync-state">{workspaceSyncLabel}</strong><span title={syncStatus?new Date(syncStatus.lastSyncedAt).toLocaleString():undefined}>Last synced: {lastSyncedLabel}</span>
+     </div>
+     <button onClick={()=>optionAction(()=>{setSyncMessage('');setSyncOpen(true)})}><RotateCw size={15}/>Sync, backups & card updates</button><button disabled={!loaded||!historyItems.length} onClick={()=>optionAction(()=>setHistoryOpen(true))}><RotateCw size={15}/>History ({historyItems.length})</button><button onClick={()=>optionAction(()=>nav('updates'))}>Release updates</button></div>
     <div className="options-section"><strong>Display</strong><label className="home-page-setting">Home page<select aria-label="Home page" value={homePage} onChange={event=>chooseHomePage(normalizeHomePage(event.target.value))}>{homePageOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select><small>Opens at startup and when you select the Holocron logo.</small></label><HighlightOptions disabled={!loaded} value={cardHighlights} onChange={next=>preferences({highlight:next,rarityBorders:false})}/><button disabled={!loaded} aria-pressed={showDeckMembership} onClick={()=>preferences({showDeckMembership:!showDeckMembership})}>Show decks on cards {showDeckMembership?'On':'Off'}</button><button disabled={!loaded} aria-pressed={cardValues.enabled} onClick={()=>preferences({showCardValues:!cardValues.enabled})}>Show card values {cardValues.enabled?'On':'Off'}</button><ThemePicker theme={theme} disabled={!loaded} onSelect={next=>preferences({theme:next})}/></div>
     <div className="options-status"><HardDrive size={15}/><span>{status}</span>{status==='Unsaved changes'&&<button onClick={()=>void flush()}>Retry</button>}</div><div className="options-version">Holocron {siteVersion}</div>
    </div></details>
   </nav></div>
-  <div className="workspace-tools">
-   <button className="primary header-sync-button" aria-label="Sync workspace" disabled={syncBusy||!!syncToken&&(!loaded||!!pending.current||saving.current)} onClick={openHeaderSync}><RotateCw size={12}/>{syncBusy?'Working…':'Sync'}</button>
-   <div className="workspace-sync-status" data-state={headerSyncState} title="In-sync status reflects the last successful sync. Press Sync to check for changes from another device.">
-    <strong className="workspace-sync-state">{headerSyncLabel}</strong><span title={syncStatus?new Date(syncStatus.lastSyncedAt).toLocaleString():undefined}>Last synced: {lastSyncedLabel}</span>
-   </div>
-  </div>
  </header>
  <div className="workspace-body">
  <main>
