@@ -123,11 +123,10 @@ dialog .detail-content .tags span{background:var(--panel-soft,var(--paper));bord
 
 /* Keep touch editing at the current zoom. iOS WebKit zooms focused
    form controls whose computed font size is below 16 CSS pixels. */
-@media (max-width: 700px), (hover: none) and (pointer: coarse) {
-  :root { -webkit-text-size-adjust: 100%; }
+@media (max-width: 700px), (any-pointer: coarse) {
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),
   textarea, select, [contenteditable]:not([contenteditable=false]) {
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
     min-width: 0;
     max-width: 100%;
   }
@@ -143,7 +142,8 @@ dialog .detail-content .tags span{background:var(--panel-soft,var(--paper));bord
     height: var(--modal-viewport-height, 100dvh);
     max-height: none;
     padding: 15px;
-    overflow: hidden;
+    overflow: auto;
+    align-items: safe center;
   }
   dialog.modal-layer > :is(.modal, .detail-dialog, .solo-inspect-dialog) {
     min-width: 0;
