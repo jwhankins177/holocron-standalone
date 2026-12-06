@@ -13,8 +13,25 @@ export default function Modal({children,onDismiss,label}:{children:ReactNode;onD
   const gutter=window.innerWidth-document.documentElement.clientWidth;
   if(gutter>0)body.style.paddingRight=`${parseFloat(getComputedStyle(body).paddingRight)+gutter}px`;
   Object.assign(body.style,{position:'fixed',top:`-${y}px`,left:`-${x}px`,width:'100%',overflow:'hidden'});
+  // Safari's keyboard changes the visual viewport, not always the layout viewport.
+  // Do not override the user's intentional pinch zoom.
+  const viewport=window.visualViewport;
+  const fitViewport=()=>{
+   if(viewport&&Math.abs(viewport.scale-1)<0.01){
+    dialog.style.setProperty('--modal-viewport-height',`${viewport.height}px`);
+    dialog.style.setProperty('--modal-viewport-top',`${Math.max(0,viewport.offsetTop)}px`);
+   }else{
+    dialog.style.removeProperty('--modal-viewport-height');
+    dialog.style.removeProperty('--modal-viewport-top');
+   }
+  };
   dialog.showModal();
+  fitViewport();
+  viewport?.addEventListener('resize',fitViewport);
+  viewport?.addEventListener('scroll',fitViewport);
   return()=>{
+   viewport?.removeEventListener('resize',fitViewport);
+   viewport?.removeEventListener('scroll',fitViewport);
    dialog.close();
    Object.assign(body.style,original);
    window.scrollTo(x,y);
