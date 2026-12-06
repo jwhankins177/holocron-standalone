@@ -42,10 +42,20 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   assert.equal((await request('/api/catalog/refresh',{method:'POST'})).status,423);
   assert.equal((await request('/api/auth/login',{method:'POST'})).status,423);
   assert.deepEqual(await (await request('/api/site-access')).json(),{locked:true});
-  assert.equal((await request('/unlock')).status,200);
-  const login=passphrase=>request('/unlock',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({passphrase})});
-  assert.equal((await login('wrong')).status,401);
-  const unlock=await login('test-only-long-owner-passphrase');
+  let nonce='';
+  async function readForm(response){
+   const html=await response.text();
+   nonce=html.match(/name="nonce" value="([^"]+)"/)?.[1];
+   assert.ok(nonce);
+   cookie=response.headers.get('set-cookie').split(';')[0];
+  }
+  const form=await request('/unlock');assert.equal(form.status,200);await readForm(form);
+  const login=(passphrase,requestOrigin=origin,extra={})=>request('/unlock',{method:'POST',headers:{Origin:requestOrigin,'Content-Type':'application/x-www-form-urlencoded',...extra},body:new URLSearchParams({passphrase,nonce})});
+  assert.equal((await login('test-only-long-owner-passphrase','https://attacker.example.test')).status,403);
+  assert.equal((await login('test-only-long-owner-passphrase','null',{'Sec-Fetch-Site':'cross-site'})).status,403);
+  const expired=await login('test-only-long-owner-passphrase','null',{Cookie:''});assert.equal(expired.status,403);await readForm(expired);
+  const wrong=await login('wrong','null');assert.equal(wrong.status,401);await readForm(wrong);
+  const unlock=await login('test-only-long-owner-passphrase','null',{'Sec-Fetch-Site':'same-origin'});
   assert.equal(unlock.status,303);
   const setCookie=unlock.headers.get('set-cookie');
   assert.match(setCookie,/Secure; HttpOnly; SameSite=Strict/);
