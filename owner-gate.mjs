@@ -36,6 +36,10 @@ export function createOwnerGate(password,{now=Date.now}={}){
  }
  return async function gate(request,response,pathname){
   if(!configured){send(response,503,'Private access is not configured. Contact the site owner.');return false}
+  if(pathname==='/api/site-access'&&request.method==='GET'){
+   response.writeHead(200,{...headers,'Content-Type':'application/json; charset=utf-8'});
+   response.end(JSON.stringify({locked:!valid(request)}));return false;
+  }
   if(pathname==='/unlock'){
    if(request.method==='GET'){if(valid(request))redirect(response);else send(response,200,page());return false}
    if(request.method!=='POST'){send(response,405,'Method not allowed');return false}
@@ -56,7 +60,8 @@ export function createOwnerGate(password,{now=Date.now}={}){
   }
   if(valid(request))return true;
   if(pathname.startsWith('/api/')){
-   response.writeHead(401,{...headers,'Content-Type':'application/json; charset=utf-8'});
+   // 423 distinguishes the outer site lock from expired collection credentials, including older installed clients.
+   response.writeHead(423,{...headers,'Content-Type':'application/json; charset=utf-8'});
    response.end(JSON.stringify({error:'site_locked',message:'Private site locked. Open /unlock in your browser to continue.'}));
   }else if(request.method==='GET'&&(pathname==='/'||pathname.endsWith('.html')||String(request.headers.accept||'').includes('text/html'))){
    send(response,303,'',{Location:'/unlock'});

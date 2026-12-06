@@ -171,3 +171,5 @@ workspace backup before resolving a conflict.
   the current session; format rules still need separate verification.
 - Choose **Options → Refresh site** to check for and apply the latest web app
   build without clearing your sign-in or local collection.
+
+For v0.1.9 and later, an existing installed app can refresh its recovery worker before private access is unlocked. Open Options → Refresh site, unlock if prompted, then refresh again if needed. Do not clear site data. The recovery worker itself contains no collection or application assets; those remain protected. The site lock returns HTTP 423 so it does not invalidate the separate sync login.

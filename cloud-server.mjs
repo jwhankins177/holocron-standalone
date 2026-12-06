@@ -40,6 +40,12 @@ export function createCloudServer({
       response.end('Invalid host');
       return;
     }
+    // The service worker contains only generic update/recovery logic, no app or user data.
+    // Previously installed clients must be able to update it before unlocking.
+    if (pathname==='/sw.js'&&['GET','HEAD'].includes(request.method)) {
+      void staticHandler(request,response);
+      return;
+    }
     if (!await gate(request,response,pathname)) return;
     if (pathname.startsWith('/api/')) {
       void sync.handleRequest(request,response);

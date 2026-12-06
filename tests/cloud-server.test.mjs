@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {createCloudServer} from '../cloud-server.mjs';
 
 test('cloud server serves the app and authenticated API on one origin',async t=>{
@@ -35,9 +38,10 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   assert.equal(await health.text(),'ok');
   assert.equal((await request('/')).status,303);
   assert.equal((await request('/manifest.webmanifest')).status,401);
-  assert.equal((await request('/api/catalog')).status,401);
-  assert.equal((await request('/api/catalog/refresh',{method:'POST'})).status,401);
-  assert.equal((await request('/api/auth/login',{method:'POST'})).status,401);
+  assert.equal((await request('/api/catalog')).status,423);
+  assert.equal((await request('/api/catalog/refresh',{method:'POST'})).status,423);
+  assert.equal((await request('/api/auth/login',{method:'POST'})).status,423);
+  assert.deepEqual(await (await request('/api/site-access')).json(),{locked:true});
   assert.equal((await request('/unlock')).status,200);
   const login=passphrase=>request('/unlock',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({passphrase})});
   assert.equal((await login('wrong')).status,401);
@@ -46,6 +50,7 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   const setCookie=unlock.headers.get('set-cookie');
   assert.match(setCookie,/Secure; HttpOnly; SameSite=Strict/);
   cookie=setCookie.split(';')[0];
+  assert.deepEqual(await (await request('/api/site-access')).json(),{locked:false});
   assert.equal((await request('/manifest.webmanifest',{headers:{Cookie:cookie+'tampered'}})).status,401);
   const manifest=await request('/manifest.webmanifest');
   assert.equal(manifest.status,200);
@@ -62,4 +67,20 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   const {code,expiresAt}=await pairing.json();
   assert.match(code,/^\d{8}$/);
   assert.ok(Date.parse(expiresAt)>Date.now());
+});
+
+test('anonymous client can download only the recovery worker, not app scripts or manifest',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'holocron-owner-'));
+ await Promise.all([writeFile(join(root,'sw.js'),'// recovery only'),writeFile(join(root,'index.html'),'private'),writeFile(join(root,'offline-manifest.json'),'{}'),writeFile(join(root,'secret.js'),'private app')]);
+ const database=new DatabaseSync(':memory:'),hosts=new Set();
+ const {server}=createCloudServer({root,database,hosts,sitePassword:'test-only-long-owner-passphrase'});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(async()=>{await new Promise(resolve=>server.close(resolve));database.close();await rm(root,{recursive:true,force:true})});
+ const host='127.0.0.1:'+server.address().port;hosts.add(host);
+ const get=path=>fetch('http://'+host+path,{redirect:'manual'});
+ const worker=await get('/sw.js');assert.equal(worker.status,200);assert.equal(await worker.text(),'// recovery only');
+ assert.equal((await get('/offline-manifest.json')).status,401);
+ assert.equal((await get('/secret.js')).status,401);
+ assert.equal((await get('/index.html')).status,303);
+ assert.equal((await get('/api/workspace')).status,423);
 });

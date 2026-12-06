@@ -7,6 +7,16 @@ export default function OfflineInstall(){
  const [busy,setBusy]=useState(false);
  const [updateBusy,setUpdateBusy]=useState(false);
  const [updateMessage,setUpdateMessage]=useState('');
+ const [siteLocked,setSiteLocked]=useState(false);
+ async function checkSiteAccess(){
+  try{
+   const response=await fetch('/api/site-access',{cache:'no-store',credentials:'same-origin'});
+   if(!response.ok)return false;
+   const data=await response.json();
+   setSiteLocked(data.locked===true);
+   return data.locked===true;
+  }catch{return false}
+ }
  const supported=location.protocol==='https:'&&'serviceWorker' in navigator&&'caches' in window;
 
  async function send(type:string,receive:(message:Progress)=>void){
@@ -25,6 +35,9 @@ export default function OfflineInstall(){
   setUpdateBusy(true);
   setUpdateMessage('');
   try{
+   if(await checkSiteAccess()){
+    window.location.assign('/unlock');return;
+   }
    const registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
    let worker=registration.waiting;
    if(!worker){
@@ -66,7 +79,7 @@ export default function OfflineInstall(){
   }finally{setUpdateBusy(false)}
  }
 
- useEffect(()=>{if(supported)void send('status',setProgress).catch(()=>{})},[supported]);
+ useEffect(()=>{if(supported){void checkSiteAccess();void send('status',setProgress).catch(()=>{})}},[supported]);
 
  if(!supported)return null;
  const ready=!!progress?.total&&progress.done===progress.total;
@@ -84,6 +97,7 @@ export default function OfflineInstall(){
   }
  }
  return <>
+  {siteLocked&&<button onClick={()=>window.location.assign('/unlock')}>Unlock private website</button>}
   <button disabled={busy||updateBusy} onClick={()=>void refreshSite()}>
    {updateBusy?'Checking for updates…':'Refresh site'}
   </button>

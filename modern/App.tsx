@@ -465,7 +465,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
    try{return normalizeSyncUrl(localStorage.getItem('holocron-sync-auth-url')||'')===base}catch{return false}
   }
  function discardExpiredSyncSession(error:unknown){
-  if((error as Error&{status?:number}).status!==401)return false;
+  if((error as Error&{status?:number;detail?:{error?:string}}).status!==401||(error as {detail?:{error?:string}}).detail?.error==='site_locked')return false;
   localStorage.removeItem('holocron-sync-token');localStorage.removeItem('holocron-sync-email');localStorage.removeItem('holocron-sync-user-id');localStorage.removeItem('holocron-sync-auth-url');
   setSyncToken('');setSyncUserId(0);setSyncAccountUsername(null);setSyncAccountLoaded(false);setRemoteConflict(null);
   return true;
@@ -923,6 +923,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
     <button className="danger" disabled={syncBusy||pending.current!==null||saving.current} onClick={()=>{if(confirm('Replace the cloud workspace with this device’s copy? This affects every device on your account.'))void resolveWorkspaceConflict('device')}}>Replace cloud with this device</button>
    </div>
   </div>}
+  {syncMessage.toLowerCase().includes('private site locked')&&<button className="primary" onClick={()=>window.location.assign(normalizeSyncUrl(syncUrl)+'/unlock')}>Unlock private website</button>}
   {syncMessage&&<p className={syncMessage.includes('differs')||syncMessage.includes('Unable')||syncMessage.includes('disabled on this server')?'warning':'muted'} role="status">{syncMessage}</p>}
   <p className="muted">Use HTTPS except for a sync server running on this device. Export a backup before resolving a workspace conflict.</p>
  </section></Modal>}

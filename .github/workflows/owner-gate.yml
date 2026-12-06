@@ -14,4 +14,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/cloud-server.test.mjs
+      - run: node --test tests/cloud-server.test.mjs tests/offline-worker.test.mjs
