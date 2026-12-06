@@ -4,31 +4,65 @@ const manifestUrl = url('offline-manifest.json');
 const readyUrl = url('offline-art-ready');
 let transfer;
 
+let preparing;
 async function loadManifest(cache){
  const cached=await cache.match(manifestUrl);
- return (cached||await fetch(manifestUrl,{cache:'no-store'})).json();
+ if(cached)return cached.json();
+ const response=await fetch(manifestUrl,{cache:'no-store',credentials:'same-origin'});
+ if([401,403,423].includes(response.status))return null;
+ if(!response.ok)throw Error('Unable to download the offline manifest.');
+ return response.json();
 }
-
-self.addEventListener('install',event=>{
- event.waitUntil((async()=>{
+async function ensureShell(){
+ if(preparing)return preparing;
+ preparing=(async()=>{
   const cache=await caches.open(cacheKey);
+  if(await cache.match(manifestUrl))return true;
   const manifest=await loadManifest(cache);
+  // Install the recovery worker even when the owner cookie is missing.
+  // Application files remain protected and will be saved only after unlock.
+  if(!manifest)return false;
   if(manifest.key!==cacheKey)throw Error('Offline files are from different builds.');
   await cache.addAll(manifest.shell.map(url));
   await cache.put(manifestUrl,new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/json'}}));
- })());
-});
-
+  return true;
+ })();
+ try{return await preparing}finally{preparing=undefined}
+}
+async function offlineMatch(request){
+ const current=await (await caches.open(cacheKey)).match(request,{ignoreSearch:true});
+ if(current)return current;
+ // Preserve the previous installed shell if the update happened while locked/offline.
+ const keys=(await caches.keys()).filter(key=>key!==cacheKey&&key.startsWith('holocron-standalone-')).reverse();
+ for(const key of keys){const old=await (await caches.open(key)).match(request,{ignoreSearch:true});if(old)return old}
+}
+self.addEventListener('install',event=>event.waitUntil(ensureShell()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
-
 self.addEventListener('fetch',event=>{
  const {request}=event;
  if(request.method!=='GET'||!request.url.startsWith(scope))return;
  const pathname=new URL(request.url).pathname;
- if(pathname==='/unlock'||pathname.startsWith('/api/'))return;
+ if(pathname==='/unlock'||pathname.startsWith('/api/')||pathname==='/sw.js')return;
+ if(request.mode==='navigate'){
+  // Always check the live access gate when connected, never substitute an old
+  // cached page for an HTTP authentication failure. Offline data stays local.
+  event.respondWith((async()=>{
+   try{
+    const response=await fetch(request);
+    if(response.ok&&!response.redirected&&new URL(response.url||request.url).pathname!=='/unlock'){
+     // Preparing a cache is optional for navigation and may race another deployment.
+     void ensureShell().catch(()=>{});
+    }
+    return response;
+   }catch(error){const saved=await offlineMatch(request);if(saved)return saved;throw error}
+  })());
+  return;
+ }
  event.respondWith((async()=>{
   const cache=await caches.open(cacheKey);
-  return await cache.match(request,{ignoreSearch:true})||fetch(request);
+  const saved=await cache.match(request,{ignoreSearch:true});
+  if(saved)return saved;
+  try{return await fetch(request)}catch(error){const previous=await offlineMatch(request);if(previous)return previous;throw error}
  })());
 });
 
@@ -40,8 +74,11 @@ self.addEventListener('message',event=>{
  const client=event.ports[0];
  if(!client||!['status','install-art'].includes(event.data))return;
  event.waitUntil((async()=>{
+  if(!await ensureShell())throw Error('Private site locked. Unlock the website before saving offline files.');
   const cache=await caches.open(cacheKey);
-  const {art}=await loadManifest(cache);
+  const manifest=await loadManifest(cache);
+  if(!manifest)throw Error('Private site locked. Unlock the website before saving offline files.');
+  const {art}=manifest;
   const total=art.length;
   if(await cache.match(readyUrl)){
    client.postMessage({done:total,total});
