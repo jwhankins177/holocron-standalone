@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {createStaticHandler} from './server.mjs';
 import {createSyncServer} from './sync-server.mjs';
+import {createOwnerAccess} from './owner-access.mjs';
 
 const port=Number(process.env.PORT||41731);
 const railwayDomain=process.env.RAILWAY_PUBLIC_DOMAIN;
@@ -16,6 +17,7 @@ const allowedOrigins=(process.env.HOLOCRON_ALLOWED_ORIGINS||[
 export function createCloudServer({
   databasePath=process.env.HOLOCRON_SYNC_DATABASE||'./holocron-sync.sqlite',
   registrationCode=process.env.HOLOCRON_REGISTRATION_CODE||'',
+  ownerPassword=process.env.HOLOCRON_OWNER_PASSWORD||'',
   catalogPath,
   database,
   root=fileURLToPath(new URL('./dist',import.meta.url)),
@@ -24,7 +26,8 @@ export function createCloudServer({
 }={}) {
   const sync=createSyncServer({databasePath,catalogPath,database,registrationCode,allowedOrigins:origins});
   const staticHandler=createStaticHandler({root,allowedHosts:hosts});
-  const server=createServer((request,response)=>{
+  const ownerAccess=createOwnerAccess({password:ownerPassword,origins});
+  const server=createServer(async (request,response)=>{
     const pathname=new URL(request.url,'http://localhost').pathname;
     if (pathname==='/healthz'&&request.method==='GET') {
       response.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});
@@ -35,6 +38,13 @@ export function createCloudServer({
     if (!hosts.has(host)) {
       response.writeHead(400,{'Content-Type':'text/plain; charset=utf-8'});
       response.end('Invalid host');
+      return;
+    }
+    try {
+      if (!await ownerAccess(request,response,pathname)) return;
+    } catch {
+      if (!response.headersSent&&!response.destroyed) response.writeHead(500,{'Cache-Control':'no-store'}).end('Private access unavailable.');
+      else response.destroy();
       return;
     }
     if (pathname.startsWith('/api/')) {
