@@ -119,3 +119,46 @@ dialog .detail-content .tags span{background:var(--panel-soft,var(--paper));bord
   .card-view-toggle button { min-height: 44px; }
   .favorite-button { min-width: 44px; min-height: 44px; }
 }
+
+
+/* Keep touch editing at the current zoom. iOS WebKit zooms focused
+   form controls whose computed font size is below 16 CSS pixels. */
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+  :root { -webkit-text-size-adjust: 100%; }
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),
+  textarea, select, [contenteditable]:not([contenteditable=false]) {
+    font-size: 16px !important;
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* Preserve the larger game counters. */
+  .table-counter input { font-size: 20.8px !important; }
+  .live-tracker .table-counter input { font-size: 18px !important; }
+  .live-tracker .live-damage .table-counter input { font-size: 22px !important; }
+
+  /* The keyboard can shrink the visual viewport without changing 100vh. */
+  dialog.modal-layer {
+    inset: var(--modal-viewport-top, 0px) 0 auto;
+    width: 100%;
+    height: var(--modal-viewport-height, 100dvh);
+    max-height: none;
+    padding: 15px;
+    overflow: hidden;
+  }
+  dialog.modal-layer > :is(.modal, .detail-dialog, .solo-inspect-dialog) {
+    min-width: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .modal > textarea { display: block; min-width: 0; max-width: 100%; }
+  .file-drop { min-width: 0; max-width: 100%; }
+  .file-drop input { width: 100%; }
+  .import-tabs { flex-wrap: wrap; }
+  .import-preview > div, .import-confirmation > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .import-preview > svg, .import-confirmation > input { flex-shrink: 0; }
+  .modal h2, .page-heading-title h1 { overflow-wrap: anywhere; }
+}
