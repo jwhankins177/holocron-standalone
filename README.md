@@ -93,6 +93,7 @@ Useful environment variables:
 | Variable | Purpose |
 | --- | --- |
 | `HOLOCRON_SYNC_DATABASE` | SQLite database path for account workspaces. |
+| `HOLOCRON_OWNER_PASSWORD` | Required cloud-only private access passphrase (32–256 characters); no default public access. |
 | `HOLOCRON_REGISTRATION_CODE` | Private invite code required to create accounts. |
 | `HOLOCRON_ALLOWED_HOSTS` | Comma-separated HTTP host values accepted by the server. |
 | `HOLOCRON_ALLOWED_ORIGINS` | Comma-separated browser origins accepted by the sync API. |

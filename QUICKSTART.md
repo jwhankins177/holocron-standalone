@@ -86,7 +86,8 @@ Use `HOLOCRON_ALLOWED_ORIGINS` to add browser origins and
    privately with the people you want to allow to create accounts. New
    registrations are disabled if this variable is empty. Existing accounts can
    still sign in.
-6. Review and deploy the staged changes. Open the public HTTPS domain when
+6. Before deploying v0.1.8 or later, set `HOLOCRON_OWNER_PASSWORD` to a unique randomly generated passphrase of 32–256 characters in Railway service Variables. Keep it in your password manager, not Git. Hosted access fails closed without it; the health check remains available. Open `/owner-login` to unlock each browser for 30 days; existing sync sign-in remains separate. Changing the passphrase invalidates all owner cookies. Use the same hosted origin for app and sync; standalone/local mode is unchanged. After setting up your sync account, remove the registration code if you do not need new registrations. Never share the owner passphrase.
+7. Review and deploy the staged changes. Open the public HTTPS domain when
    deployment is healthy.
 
 If you use a custom domain, set `HOLOCRON_ALLOWED_HOSTS` to include both the

@@ -15,3 +15,4 @@ jobs:
       - run: node scripts/check-version.mjs
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - run: node --test tests/cloud-server.test.mjs
