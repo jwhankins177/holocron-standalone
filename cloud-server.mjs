@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {createStaticHandler} from './server.mjs';
 import {createSyncServer} from './sync-server.mjs';
+import {createOwnerGate} from './owner-gate.mjs';
 
 const port=Number(process.env.PORT||41731);
 const railwayDomain=process.env.RAILWAY_PUBLIC_DOMAIN;
@@ -17,14 +18,16 @@ export function createCloudServer({
   databasePath=process.env.HOLOCRON_SYNC_DATABASE||'./holocron-sync.sqlite',
   registrationCode=process.env.HOLOCRON_REGISTRATION_CODE||'',
   catalogPath,
+  sitePassword=process.env.HOLOCRON_SITE_PASSWORD||'',
   database,
   root=fileURLToPath(new URL('./dist',import.meta.url)),
   hosts=allowedHosts,
   origins=allowedOrigins,
 }={}) {
   const sync=createSyncServer({databasePath,catalogPath,database,registrationCode,allowedOrigins:origins});
-  const staticHandler=createStaticHandler({root,allowedHosts:hosts});
-  const server=createServer((request,response)=>{
+  const staticHandler=createStaticHandler({root,allowedHosts:hosts,privateCache:true});
+  const gate=createOwnerGate(sitePassword);
+  const server=createServer(async (request,response)=>{
     const pathname=new URL(request.url,'http://localhost').pathname;
     if (pathname==='/healthz'&&request.method==='GET') {
       response.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});
@@ -37,6 +40,7 @@ export function createCloudServer({
       response.end('Invalid host');
       return;
     }
+    if (!await gate(request,response,pathname)) return;
     if (pathname.startsWith('/api/')) {
       void sync.handleRequest(request,response);
       return;

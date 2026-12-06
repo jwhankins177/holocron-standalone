@@ -86,7 +86,8 @@ Use `HOLOCRON_ALLOWED_ORIGINS` to add browser origins and
    privately with the people you want to allow to create accounts. New
    registrations are disabled if this variable is empty. Existing accounts can
    still sign in.
-6. Review and deploy the staged changes. Open the public HTTPS domain when
+6. Set `HOLOCRON_SITE_PASSWORD` to a unique, randomly generated passphrase of at least 24 characters in Railway Variables before deploying v0.1.8 or later. Hosted access fails closed if it is missing or too short. Save it privately; never commit it. Open `/unlock` on each device and enter the passphrase once every 30 days. The existing collection sync login remains separate. The gate covers both static files and APIs, except the health check; it does not protect files already downloaded for offline use. Changing the passphrase invalidates site cookies. Local standalone mode is unchanged. External automation calls to the hosted APIs need owner access.
+7. Review and deploy the staged changes. Open the public HTTPS domain when
    deployment is healthy.
 
 If you use a custom domain, set `HOLOCRON_ALLOWED_HOSTS` to include both the

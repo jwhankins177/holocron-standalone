@@ -1,0 +1,17 @@
+name: Owner access tests
+on:
+  pull_request:
+    paths:
+      - '**.mjs'
+      - '.github/workflows/owner-gate.yml'
+permissions:
+  contents: read
+jobs:
+  owner-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/cloud-server.test.mjs

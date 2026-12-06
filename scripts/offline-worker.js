@@ -24,6 +24,8 @@ self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{
  const {request}=event;
  if(request.method!=='GET'||!request.url.startsWith(scope))return;
+ const pathname=new URL(request.url).pathname;
+ if(pathname==='/unlock'||pathname.startsWith('/api/'))return;
  event.respondWith((async()=>{
   const cache=await caches.open(cacheKey);
   return await cache.match(request,{ignoreSearch:true})||fetch(request);

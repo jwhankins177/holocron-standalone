@@ -257,10 +257,10 @@ export function createSyncServer({
         }
         const etag='"'+digest(content)+'"';
         if (request.headers['if-none-match']===etag) {
-          response.writeHead(304,{...cors,ETag:etag,'Cache-Control':'no-cache'});
+          response.writeHead(304,{...cors,ETag:etag,'Cache-Control':'private, no-cache'});
           return response.end();
         }
-        return json(response,200,catalog,{...cors,ETag:etag,'Cache-Control':'no-cache'});
+        return json(response,200,catalog,{...cors,ETag:etag,'Cache-Control':'private, no-cache'});
       }
       if (pathname==='/api/catalog/refresh' && request.method==='POST') {
         if (!limited('catalog-refresh:'+clientAddress(request))) return json(response,429,{error:'rate_limited',message:'Please wait before refreshing the card catalog again.'},cors);

@@ -10,6 +10,7 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   const origins=[];
   const {server}=createCloudServer({
     database,
+    sitePassword:'test-only-long-owner-passphrase',
     registrationCode:'test-invite',
     catalogPath:fileURLToPath(new URL('../public/catalog.json',import.meta.url)),
     root:fileURLToPath(new URL('../public/',import.meta.url)),
@@ -22,7 +23,8 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   const origin='http://'+host;
   hosts.add(host);
   origins.push(origin);
-  const request=(path,options={})=>fetch(base+path,options);
+  let cookie='';
+  const request=(path,options={})=>fetch(base+path,{...options,redirect:'manual',headers:{...(cookie?{Cookie:cookie}:{}),...options.headers}});
   t.after(()=>new Promise(resolve=>server.close(()=>{database.close();resolve()})));
 
   hosts.clear();
@@ -31,7 +33,23 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   const health=await request('/healthz');
   assert.equal(health.status,200);
   assert.equal(await health.text(),'ok');
-  assert.equal((await request('/manifest.webmanifest')).status,200);
+  assert.equal((await request('/')).status,303);
+  assert.equal((await request('/manifest.webmanifest')).status,401);
+  assert.equal((await request('/api/catalog')).status,401);
+  assert.equal((await request('/api/catalog/refresh',{method:'POST'})).status,401);
+  assert.equal((await request('/api/auth/login',{method:'POST'})).status,401);
+  assert.equal((await request('/unlock')).status,200);
+  const login=passphrase=>request('/unlock',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({passphrase})});
+  assert.equal((await login('wrong')).status,401);
+  const unlock=await login('test-only-long-owner-passphrase');
+  assert.equal(unlock.status,303);
+  const setCookie=unlock.headers.get('set-cookie');
+  assert.match(setCookie,/Secure; HttpOnly; SameSite=Strict/);
+  cookie=setCookie.split(';')[0];
+  assert.equal((await request('/manifest.webmanifest',{headers:{Cookie:cookie+'tampered'}})).status,401);
+  const manifest=await request('/manifest.webmanifest');
+  assert.equal(manifest.status,200);
+  assert.match(manifest.headers.get('cache-control'),/private/);
   assert.equal((await request('/api/catalog',{headers:{Origin:origin}})).status,200);
   assert.equal((await request('/api/catalog',{headers:{Origin:'https://attacker.example.test'}})).status,403);
   const account=await request('/api/auth/register',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({username:'cloud.user',password:'a-long-enough-password',inviteCode:'test-invite'})});

@@ -26,6 +26,7 @@ export function createStaticHandler({
   root=fileURLToPath(new URL('./dist',import.meta.url)),
   allowedHosts=new Set((process.env.HOLOCRON_ALLOWED_HOSTS||'127.0.0.1:41731,localhost:41731').split(',').map(value=>value.trim().toLowerCase()).filter(Boolean)),
   cardValue=createCardValueService(),
+  privateCache=false,
 }={}) {
   const staticRoot=resolve(root);
   return async (request,response) => {
@@ -60,7 +61,7 @@ export function createStaticHandler({
     response.writeHead(200,{
       'Content-Type':type,
       'Content-Length':info.size,
-      'Cache-Control':extname(path)==='.webp'?'public, max-age=86400':'no-cache',
+      'Cache-Control':privateCache?'private, no-cache':extname(path)==='.webp'?'public, max-age=86400':'no-cache',
       'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https: http://localhost:41732 http://127.0.0.1:41732; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
       'X-Content-Type-Options':'nosniff',
     });
