@@ -104,3 +104,7 @@ is available and falls back to a basic loopback HTTP server otherwise.
 
 Holocron is an unofficial fan project. Card artwork and Star Wars: Unlimited marks belong to their respective rights holders. The prebuilt Windows package includes the Node.js license in `runtime/LICENSE.txt`.
 
+
+### Cloud recovery snapshots
+
+The signed-in sync account keeps the last 30 overwritten cloud revisions and 20 manual/recovery backups separately. In Options → Sync, backups & card updates, save or view cloud backups and restore a snapshot to this device. Restoring first saves the device's current workspace to the account and disables auto-sync; manually sync when ready. Backups share the sync SQLite database and require a persistent volume; they are not an independent disaster-recovery copy. Keep downloadable backups too. Offline or unsynced edits are not automatically archived in the cloud.

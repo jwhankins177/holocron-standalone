@@ -205,6 +205,25 @@ export function createSyncServer({
   if(!migratedUserColumns.some(column=>column.name==='password_salt'))database.exec('ALTER TABLE users ADD COLUMN password_salt TEXT');
   if(!migratedUserColumns.some(column=>column.name==='password_hash'))database.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
   database.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username COLLATE NOCASE) WHERE username IS NOT NULL');
+  // Backups are account-private and independent of the current workspace revision.
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS workspace_backups (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('automatic','manual')),
+      revision INTEGER,
+      created_at TEXT NOT NULL,
+      data TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS workspace_backups_owner ON workspace_backups(user_id,kind,id);
+  `);
+  function storeBackup(userId,kind,revision,data) {
+    const createdAt=new Date().toISOString();
+    const {lastInsertRowid}=database.prepare('INSERT INTO workspace_backups(user_id,kind,revision,created_at,data) VALUES(?,?,?,?,?)').run(userId,kind,revision,createdAt,data);
+    const limit=kind==='automatic'?30:20;
+    database.prepare('DELETE FROM workspace_backups WHERE user_id=? AND kind=? AND id NOT IN (SELECT id FROM workspace_backups WHERE user_id=? AND kind=? ORDER BY id DESC LIMIT ?)').run(userId,kind,userId,kind,limit);
+    return {id:Number(lastInsertRowid),kind,revision,createdAt};
+  }
   const rateLimits = new Map();
   const clientAddress = request => {
     const forwarded = process.env.HOLOCRON_TRUST_PROXY==='true'
@@ -400,6 +419,27 @@ export function createSyncServer({
         database.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
         return json(response,200,{ok:true},cors);
       }
+      if (pathname==='/api/workspace/backups' && request.method==='GET') {
+        const backups=database.prepare('SELECT id,kind,revision,created_at AS createdAt FROM workspace_backups WHERE user_id=? ORDER BY id DESC').all(user.id);
+        return json(response,200,{backups},cors);
+      }
+      if (pathname==='/api/workspace/backups' && request.method==='POST') {
+        const body=await readBody(request);
+        const data=JSON.stringify(validateWorkspace(body?.data));
+        database.exec('BEGIN IMMEDIATE');
+        let backup;
+        try{backup=storeBackup(user.id,'manual',null,data);database.exec('COMMIT')}
+        catch(error){database.exec('ROLLBACK');throw error}
+        return json(response,201,backup,cors);
+      }
+      const backupPath=pathname.match(/^\/api\/workspace\/backups\/(\d+)$/);
+      if (backupPath && request.method==='GET') {
+        const id=Number(backupPath[1]);
+        if(!Number.isSafeInteger(id)||id<1)return json(response,404,{error:'backup_not_found'},cors);
+        const backup=database.prepare('SELECT id,kind,revision,created_at AS createdAt,data FROM workspace_backups WHERE user_id=? AND id=?').get(user.id,id);
+        if(!backup)return json(response,404,{error:'backup_not_found'},cors);
+        return json(response,200,{...backup,data:JSON.parse(backup.data)},cors);
+      }
       if (pathname==='/api/workspace' && request.method==='GET') {
         const workspace=database.prepare('SELECT revision,updated_at,data FROM workspaces WHERE user_id=?').get(user.id);
         if (!workspace) return json(response,404,{error:'workspace_not_found'},cors);
@@ -411,13 +451,23 @@ export function createSyncServer({
         let data;
         try { data=validateWorkspace(body.data); }
         catch(error) { return json(response,error.status||400,{error:'invalid_workspace',message:error.message},cors); }
-        const current=database.prepare('SELECT revision FROM workspaces WHERE user_id=?').get(user.id);
-        const revision=current?.revision||0;
-        if (body.expectedRevision!==revision) return json(response,409,{error:'revision_conflict',revision},cors);
-        const nextRevision=revision+1,updatedAt=new Date().toISOString();
-        database.prepare(`INSERT INTO workspaces(user_id,revision,updated_at,data) VALUES(?,?,?,?)
-          ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,updated_at=excluded.updated_at,data=excluded.data`)
-          .run(user.id,nextRevision,updatedAt,JSON.stringify(data));
+        const serialized=JSON.stringify(data);
+        let nextRevision,updatedAt;
+        database.exec('BEGIN IMMEDIATE');
+        try {
+          const current=database.prepare('SELECT revision,data FROM workspaces WHERE user_id=?').get(user.id);
+          const revision=current?.revision||0;
+          if(body.expectedRevision!==revision){
+            database.exec('ROLLBACK');
+            return json(response,409,{error:'revision_conflict',revision},cors);
+          }
+          if(current&&current.data!==serialized)storeBackup(user.id,'automatic',revision,current.data);
+          nextRevision=revision+1;updatedAt=new Date().toISOString();
+          database.prepare(`INSERT INTO workspaces(user_id,revision,updated_at,data) VALUES(?,?,?,?)
+            ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,updated_at=excluded.updated_at,data=excluded.data`)
+            .run(user.id,nextRevision,updatedAt,serialized);
+          database.exec('COMMIT');
+        }catch(error){database.exec('ROLLBACK');throw error}
         return json(response,200,{revision:nextRevision,updatedAt},cors);
       }
       return json(response,404,{error:'not_found'},cors);

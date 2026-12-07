@@ -184,3 +184,5 @@ body { width: 100%; max-width: 100%; }
   .options-popover { max-width: calc(100vw - 24px); }
 }
 .bulk-deck-preview { margin: 8px 0; padding-inline-start: 18px; max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
+
+.list-delete-row{display:flex;align-items:stretch;gap:4px;min-width:0;max-width:100%}.list-delete-row>button:first-child{min-width:0;overflow-wrap:anywhere}.list-delete-row>button:last-child{flex:none;min-width:44px;min-height:44px}.cloud-backup-list{max-height:320px;overflow-y:auto}.cloud-backup-list .text-row>span{min-width:0;overflow-wrap:anywhere}.cloud-backup-list small{display:block}

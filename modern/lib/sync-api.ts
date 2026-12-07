@@ -3,6 +3,7 @@ import type {Catalog,Workspace} from './model.ts';
 export type SyncUser={id:number};
 export type SyncAccount={username:string|null};
 export type RemoteWorkspace={revision:number;updatedAt:string;data:Workspace};
+export type CloudBackup={id:number;kind:'automatic'|'manual';revision:number|null;createdAt:string};
 
 export function explainSyncError(error:unknown,fallback:string){
  if((error as {detail?:{error?:string}})?.detail?.error==='registration_disabled')
@@ -56,6 +57,16 @@ export function getRemoteWorkspace(base:string,token:string){
 }
 export function putRemoteWorkspace(base:string,token:string,expectedRevision:number,data:Workspace){
  return request<{revision:number;updatedAt:string}>(base,'/api/workspace',token,{method:'PUT',body:JSON.stringify({expectedRevision,data})});
+}
+
+export function listCloudBackups(base:string,token:string){
+ return request<{backups:CloudBackup[]}>(base,'/api/workspace/backups',token);
+}
+export function createCloudBackup(base:string,token:string,data:Workspace){
+ return request<CloudBackup>(base,'/api/workspace/backups',token,{method:'POST',body:JSON.stringify({data})});
+}
+export function getCloudBackup(base:string,token:string,id:number){
+ return request<CloudBackup&{data:Workspace}>(base,'/api/workspace/backups/'+id,token);
 }
 
 export function validateCatalog(value:unknown):Catalog{

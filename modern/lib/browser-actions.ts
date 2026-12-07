@@ -49,3 +49,23 @@ export async function nativeCall(action:string,payload:Record<string,unknown>={}
  if(action==='export')return saveExport(String(payload.name),String(payload.data));
  throw Error('Unsupported local action');
 }
+
+/** iOS Home Screen web apps use an in-app browser for ordinary external URLs.
+ * The Safari URL scheme is a best-effort handoff to the full Safari app,
+ * not a way to select another iOS default browser. Preserve the complete URL. */
+export function externalBrowserTarget(url:string,appleStandalone:boolean){
+ const parsed=new URL(url);
+ if(parsed.protocol!=='https:')throw Error('External browser links must use HTTPS.');
+ return appleStandalone?'x-safari-'+url:url;
+}
+export function openExternalBrowser(url:string){
+ const nav=navigator as Navigator&{standalone?:boolean};
+ const appleMobile=/iPad|iPhone|iPod/.test(nav.userAgent)||(nav.platform==='MacIntel'&&nav.maxTouchPoints>1);
+ const standalone=nav.standalone===true||window.matchMedia('(display-mode: standalone)').matches;
+ const safariHandoff=appleMobile&&standalone;
+ const target=externalBrowserTarget(url,safariHandoff);
+ if(safariHandoff){window.location.assign(target);return}
+ const link=document.createElement('a');
+ link.href=target;link.target='_blank';link.rel='noopener noreferrer';
+ document.body.appendChild(link);link.click();link.remove();
+}
