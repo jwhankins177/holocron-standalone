@@ -12,3 +12,4 @@ jobs:
         with:
           node-version: '24'
       - run: node --test tests/sync-server.test.mjs
+      - run: node --test tests/external-browser.test.mjs
