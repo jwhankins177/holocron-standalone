@@ -26,7 +26,7 @@ test('invalid or incomplete batch fails with no partial result',()=>{
 });
 
 test('batch append keeps existing decks and collection untouched',()=>{
- const original=emptyWorkspace();
+ const original={...emptyWorkspace};
  original.decks=parseDeckBatch(json(first));
  original.collection=[{id:'SOR_095',foil:false,count:3}];
  const incoming=parseDeckBatch(json([first,second]));
