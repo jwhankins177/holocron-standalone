@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseDeckBatch,deckExport} from '../modern/lib/model.ts';
+import {parseDeckBatch,appendImportedDecks,deckExport,emptyWorkspace} from '../modern/lib/model.ts';
 
 const fixture=name=>({metadata:{name,author:'Test'},leader:{id:'SOR_005',count:1},base:{id:'SOR_025',count:1},deck:[{id:'SOR_095',count:3}],sideboard:[]});
 const first=fixture('A {name} with "quotes" and \\ slash');
@@ -23,4 +23,17 @@ test('invalid or incomplete batch fails with no partial result',()=>{
   assert.throws(()=>parseDeckBatch(input));
  }
  assert.throws(()=>parseDeckBatch(json([first,{}])),/Deck 2/);
+});
+
+test('batch append keeps existing decks and collection untouched',()=>{
+ const original=emptyWorkspace();
+ original.decks=parseDeckBatch(json(first));
+ original.collection=[{id:'SOR_095',foil:false,count:3}];
+ const incoming=parseDeckBatch(json([first,second]));
+ const updated=appendImportedDecks(original,incoming);
+ assert.equal(original.decks.length,1);
+ assert.equal(updated.decks.length,3);
+ assert.equal(updated.decks[0],original.decks[0]);
+ assert.equal(updated.decks[1],incoming[0]);
+ assert.equal(updated.collection,original.collection);
 });

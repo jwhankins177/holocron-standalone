@@ -192,6 +192,7 @@ export function parseDeckBatch(text:string):Deck[]{
  }
  return decks;
 }
+export function appendImportedDecks(workspace:Workspace,decks:Deck[]):Workspace{return {...workspace,decks:[...workspace.decks,...decks]}}
 export function parseDeck(text:string):Deck{const d=JSON.parse(text);if(!d||typeof d!=='object')throw Error('Expected a SWUDB deck object');const ref=(x:any,label:string)=>{if(!x||typeof x.id!=='string'||x.count!==1)throw Error(`${label} needs an id and count: 1`);return normalizeId(x.id)};const entries=(a:any,label:string):Entry[]=>{if(!Array.isArray(a))throw Error(`${label} must be an array`);const m=new Map<string,number>();for(const e of a){if(!e||typeof e.id!=='string'||!Number.isInteger(e.count)||e.count<1||e.count>100)throw Error(`Invalid ${label} entry`);const id=normalizeId(e.id);m.set(id,(m.get(id)||0)+e.count)}return [...m].map(([id,count])=>({id,count}))};return {uid:makeId(),name:String(d.metadata?.name||'Imported deck').slice(0,200),author:String(d.metadata?.author||''),leader:ref(d.leader,'Leader'),base:ref(d.base,'Base'),deck:entries(d.deck,'Deck'),sideboard:entries(d.sideboard||[],'Sideboard'),notes:''}}
 export function deckExport(d:Deck){if(!d.leader||!d.base)throw Error('Choose a leader and base first');return {metadata:{name:d.name,author:d.author||'Holocron'},leader:{id:d.leader,count:1},base:{id:d.base,count:1},deck:d.deck,sideboard:d.sideboard}}
 export function forceTableDeckUrl(deck:Deck){
