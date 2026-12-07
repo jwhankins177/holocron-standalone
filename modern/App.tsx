@@ -32,7 +32,7 @@ import {nativeCall} from './lib/browser-actions';
 import {loadLocal,saveLocal,WorkspaceConflict} from './lib/local-store';
 import {cacheCatalog,readCachedCatalog} from './lib/catalog-store';
 import {CardValueLabel,CardValueProvider,useCardValues,ValueSummary} from './lib/card-values';
-import {explainSyncError,getRemoteCatalog,getRemoteWorkspace,getSyncAccount,loginAccount,logoutAccount,logoutAllAccounts,normalizeSyncUrl,putRemoteWorkspace,refreshRemoteCatalog,registerAccount,setSyncAccountCredentials,validateCatalog} from './lib/sync-api';
+import {type CloudBackup,listCloudBackups,createCloudBackup,getCloudBackup,explainSyncError,getRemoteCatalog,getRemoteWorkspace,getSyncAccount,loginAccount,logoutAccount,logoutAllAccounts,normalizeSyncUrl,putRemoteWorkspace,refreshRemoteCatalog,registerAccount,setSyncAccountCredentials,validateCatalog} from './lib/sync-api';
 import {elapsedSync,readSyncSession} from './lib/sync-session';
 import {affectedDecks,elapsedBackup} from './lib/workspace-extras';
 import {validatePlayRecords} from './lib/play-records';
@@ -109,6 +109,8 @@ export default function Home(){
  const [syncUserId,setSyncUserId]=useState(()=>readStoredSyncSession()?.userId||0);
  const [syncStatus,setSyncStatus]=useState<SyncStatusRecord|null>(()=>readSyncStatus(syncUrl,syncUserId));
  const [syncBusy,setSyncBusy]=useState(false);
+ const [cloudBackups,setCloudBackups]=useState<CloudBackup[]|null>(null);
+ useEffect(()=>{setCloudBackups(null)},[syncToken,syncUrl,syncOpen]);
  const [syncMessage,setSyncMessage]=useState('');
  const [syncFailed,setSyncFailed]=useState(false);
  const [remoteConflict,setRemoteConflict]=useState<{revision:number;updatedAt:string;data:Workspace}|null>(null);
@@ -311,6 +313,14 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
  function cardStar(c:Card,position=''){return <><FavoriteButton className={position} active={favorites.cards.includes(c.id)} label={label(c)+' '+c.id} disabled={!loaded} onClick={()=>favorite('cards',c.id)}/><CardValueLabel card={c}/></>}
  const lists=workspace.lists||[];
  function createList(){const name=listName.trim();if(!name)return;const list={uid:makeId(),name,cards:listCard?[listCard.id]:[]};update({...current.current,lists:[...(current.current.lists||[]),list]});setListId(list.uid);setListName('');setListCard(null);setNotice('Created '+name)}
+ function deleteList(id:string){
+  const list=current.current.lists?.find(item=>item.uid===id);
+  if(!list||!loaded||!confirm('Delete “'+list.name+'”? Your cards and decks will stay unchanged.'))return;
+  if(update({...current.current,lists:(current.current.lists||[]).filter(item=>item.uid!==id)})){
+   if(listId===id)setListId('');
+   setNotice('Deleted '+list.name+'. You can undo this in History.');
+  }
+ }
  function listButton(c:Card){return <button className="add-list" disabled={!loaded} aria-label={'Add '+c.name+' to a list'} onClick={()=>{setListName('');setListCard(c)}}><List size={15}/>List</button>}
  function membership(c:Card,compact=false){
   const decks=deckMembership(c,workspace.decks,byId);
@@ -600,6 +610,36 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
   setSyncOpen(true);
   if(syncToken)void syncWorkspace();
  }
+ async function cloudBackupAction(action:'list'|'save'|'restore',id?:number){
+  if(syncInFlight.current||resolvingSync.current||!syncToken)return;
+  if(action==='restore'&&!confirm('Restore this cloud backup to this device? Your current workspace will be saved as a separate cloud backup first. Sync the restored copy when ready.'))return;
+  syncInFlight.current=true;resolvingSync.current=action==='restore';
+  setSyncBusy(true);setSyncMessage('');
+  try{
+   const base=saveSyncEndpoint();
+   if(!syncAuthMatches(base))throw Error('Sign in to this sync server first.');
+   if(action!=='list'&&(!loaded||pending.current||saving.current||blocked.current))throw Error('Wait for local changes to finish saving before using cloud backups.');
+   if(action==='save'){
+    await createCloudBackup(base,syncToken,current.current);
+    setSyncMessage('Cloud backup saved. The synced workspace was not changed.');
+   }else if(action==='restore'){
+    const backup=await getCloudBackup(base,syncToken,id!);
+    const restored=validateBackup(backup.data,byId),previous=current.current;
+    await createCloudBackup(base,syncToken,previous);
+    const record=await saveLocal(restored,revision.current);
+    historyRef.current=[{at:new Date().toISOString(),label:'Before cloud backup restore',before:previous},...historyRef.current].slice(0,8);
+    setHistoryItems(historyRef.current);
+    try{writeHistory(localStorage,workspaceKey,record.revision,historyRef.current)}catch{}
+    current.current=record.data;revision.current=record.revision;setWorkspace(record.data);setStatus('Saved on this device');setError('');
+    setDeckId('');setListId('');setTab('collection');resetFilters();
+    // Do not advance the sync cursor: a newer cloud copy still requires conflict resolution.
+    changeAutoSync(false);
+    setSyncMessage('Backup restored to this device. Previous workspace saved to cloud backups. Auto-sync is off; use Sync workspace when ready.');
+   }
+   setCloudBackups((await listCloudBackups(base,syncToken)).backups);
+  }catch(error){setSyncMessage(discardExpiredSyncSession(error)?'This sign-in expired. Sign in again.':error instanceof Error?error.message:'Unable to use cloud backups.')}
+  finally{syncInFlight.current=false;resolvingSync.current=false;setSyncBusy(false)}
+ }
  async function resolveWorkspaceConflict(choice:'cloud'|'device'){
   if(!remoteConflict)return;
   resolvingSync.current=true;
@@ -610,6 +650,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
    if(choice==='cloud'){
     if(pending.current||saving.current)throw Error('Wait for local changes to finish saving before restoring.');
     const restored=validateBackup(remoteConflict.data,byId),previous=current.current;
+    await createCloudBackup(base,syncToken,previous);
     const record=await saveLocal(restored,revision.current);
     const point={at:new Date().toISOString(),label:'Before cloud restore',before:previous};
     historyRef.current=[point,...historyRef.current].slice(0,8);setHistoryItems(historyRef.current);
@@ -622,7 +663,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
     const saved=await putRemoteWorkspace(base,syncToken,remoteConflict.revision,snapshot);
     rememberWorkspaceSynced(saved.revision,localRevision);setSyncMessage('This device’s workspace replaced the cloud copy.');
    }
-   setRemoteConflict(null);
+   setRemoteConflict(null);setCloudBackups(null);
   }catch(error){
    const status=(error as Error&{status?:number}).status;
    if(status===409){
@@ -734,7 +775,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
      {tab==='collection'&&<><button disabled={!loaded} onClick={()=>optionAction(()=>download('SWUDB_Collection.csv',exportCollection(workspace.collection,workspace.resolutions)))}><Download size={15}/>Export collection CSV</button><button disabled={!loaded} onClick={()=>optionAction(()=>openImport())}><Upload size={15}/>Import collection</button>{reviewed.length>0&&<button disabled={!loaded} onClick={()=>optionAction(()=>setResolutionHistoryOpen(true))}>Review saved resolutions ({reviewed.length})</button>}</>}
      {tab==='decks'&&<><button disabled={!loaded||!catalog} onClick={()=>optionAction(()=>setStarterPickerOpen(true))}><Download size={15}/>Import starter deck</button><button disabled={!loaded} onClick={()=>optionAction(()=>openImport('deck'))}><Upload size={15}/>Import decks</button><button disabled={!loaded} onClick={()=>optionAction(()=>{setEditName('');setModal('new')})}><Plus size={15}/>New deck</button></>}
      {tab==='deck'&&active&&<><FavoriteButton active={favorites.decks.includes(active.uid)} label={active.name} disabled={!loaded} onClick={()=>optionAction(()=>favorite('decks',active.uid))}/><button onClick={()=>optionAction(()=>{void copyDeck()})}><Copy size={15}/>Copy deck JSON</button><button onClick={()=>optionAction(exportDeck)}><Download size={15}/>Export deck JSON</button><button onClick={()=>optionAction(play)}><Play size={15}/>Play on ForceTable</button></>}
-     {tab==='lists'&&selectedList&&<><button disabled={!catalog||!selectedList.cards.length} onClick={()=>optionAction(()=>downloadList('csv'))}><Download size={15}/>Export list CSV</button><button disabled={!catalog||!selectedList.cards.length} onClick={()=>optionAction(()=>downloadList('json'))}><Download size={15}/>Export list JSON</button><button disabled={!catalog||!selectedList.cards.length} onClick={()=>optionAction(()=>setMassEntry({name:selectedList.name,...exportMassEntry(selectedList,byId)}))}><Copy size={15}/>TCGplayer Mass Entry</button><button onClick={()=>optionAction(()=>{const name=prompt('Rename list',selectedList.name);if(name?.trim())update({...current.current,lists:lists.map(l=>l.uid===listId?{...l,name:name.trim().slice(0,200)}:l)})})}>Rename list</button><button className="danger" onClick={()=>optionAction(()=>{if(confirm('Delete this list? Your cards and decks will stay unchanged.')){update({...current.current,lists:lists.filter(l=>l.uid!==listId)});setListId('')}})}>Delete list</button></>}
+     {tab==='lists'&&selectedList&&<><button disabled={!catalog||!selectedList.cards.length} onClick={()=>optionAction(()=>downloadList('csv'))}><Download size={15}/>Export list CSV</button><button disabled={!catalog||!selectedList.cards.length} onClick={()=>optionAction(()=>downloadList('json'))}><Download size={15}/>Export list JSON</button><button disabled={!catalog||!selectedList.cards.length} onClick={()=>optionAction(()=>setMassEntry({name:selectedList.name,...exportMassEntry(selectedList,byId)}))}><Copy size={15}/>TCGplayer Mass Entry</button><button onClick={()=>optionAction(()=>{const name=prompt('Rename list',selectedList.name);if(name?.trim())update({...current.current,lists:lists.map(l=>l.uid===listId?{...l,name:name.trim().slice(0,200)}:l)})})}>Rename list</button><button className="danger" onClick={()=>optionAction(()=>{deleteList(selectedList.uid)})}>Delete list</button></>}
     </div>
     <div className="options-section"><strong>Workspace</strong>
      <button className="primary" aria-label="Sync workspace" disabled={syncBusy||!!syncToken&&(!loaded||!!pending.current||saving.current)} onClick={()=>optionAction(openSync)}><RotateCw size={15}/>{syncBusy?'Working…':'Sync'}</button>
@@ -773,7 +814,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
 {tab==='deck'&&active&&<div className="deck-view-menu"><button className="primary deck-play-button" onClick={play}><Play size={18}/>Play on ForceTable<ArrowUpRight size={16}/></button><div className="deck-section-nav" role="group" aria-label="Deck sections">{[['cards','Cards'],['stats','Statistics'],['settings','Details']].map(([value,label])=><button key={value} aria-pressed={deckView===value} onClick={()=>openDeckSection(value)}>{label}</button>)}<select aria-label="More deck sections" value={['guided','build','assembly','replacements','compare'].includes(deckView)?deckView:''} onChange={e=>openDeckSection(e.target.value)}><option value="" disabled>More…</option><option value="guided">Guided build</option><option value="build">Build</option><option value="assembly">Assemble deck</option><option value="replacements">Owned replacements</option><option value="compare">Compare decks</option></select></div></div>}
 </div></div>
  {unresolvedListIds.length>0&&<p className="notice">List cards without catalog matches: {unresolvedListIds.join(', ')}</p>}
- {tab==='lists'&&<section className="lists-toolbar"><div className="actions"><input aria-label="New list name" placeholder="New list name" maxLength={200} value={listName} onChange={e=>setListName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&createList()}/><button disabled={!loaded||!listName.trim()} onClick={createList}><Plus size={16}/>Create list</button></div><div className="actions">{lists.map(l=><button key={l.uid} aria-pressed={listId===l.uid} onClick={()=>{setListId(l.uid);resetFilters()}}>{l.name} ({l.cards.length})</button>)}</div><p>Add cards using the List button on any card. Manage the selected list in Options.</p></section>}
+ {tab==='lists'&&<section className="lists-toolbar"><div className="actions"><input aria-label="New list name" placeholder="New list name" maxLength={200} value={listName} onChange={e=>setListName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&createList()}/><button disabled={!loaded||!listName.trim()} onClick={createList}><Plus size={16}/>Create list</button></div><div className="actions">{lists.map(l=><div className="list-delete-row" key={l.uid}><button aria-pressed={listId===l.uid} onClick={()=>{setListId(l.uid);resetFilters()}}>{l.name} ({l.cards.length})</button><button className="danger" disabled={!loaded} aria-label={'Delete list '+l.name} title={'Delete '+l.name} onClick={()=>deleteList(l.uid)}><Trash2 size={16}/></button></div>)}</div><p>Add cards using the List button on any card. Manage the selected list in Options.</p></section>}
  {tab==='guides'&&<Guides byId={byId} decks={workspace.decks} onDeck={id=>{nav('deck');setDeckId(id);setDeckView('cards')}} onCard={c=>{setDetail(c);setFlipped(false)}} onKeyword={k=>{nav('catalog');setKeyword(k);setAdvanced(true)}}/>}
  {tab==='tools'&&toolsPanel==='game'&&<section className="tools-workspace" aria-label="Play tools">{toolDeck?<GameTable key={toolDeck.uid+'-'+toolsMode} deck={toolDeck} byId={byId} mode={toolsMode} records={workspace.playRecords} onPractice={savePractice} onMatch={recordMatch}/>:<div className="empty"><Wrench size={30}/><h2>Choose a deck to use a tool</h2><p>Solo table lets you draw and play through a saved deck. Live tracker keeps score for an in-person game.</p>{!workspace.decks.length&&<button className="primary" onClick={()=>nav('decks')}>Go to My decks</button>}</div>}</section>}
  {tab==='updates'&&<ReleaseUpdates/>}
@@ -921,6 +962,8 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
    <h3>Backup & card data</h3>
    <p>Last backup export: {elapsedBackup(lastBackup,backupClock)}{lastBackup?` (${new Date(lastBackup).toLocaleString()})`:''}. Backups are separate from sync and are stored wherever you save the file.</p>
    <button disabled={!loaded} onClick={()=>void backup()}><Download size={15}/>Backup workspace</button>
+   <h3>Cloud backups</h3><p>Previous cloud revisions are saved automatically before an overwrite (last 30). Save up to 20 separate manual or pre-restore backups. These belong to your signed-in account.</p>
+   {syncToken?<><div className="actions"><button disabled={syncBusy||!loaded||!!pending.current||saving.current} onClick={()=>void cloudBackupAction('save')}><Upload size={15}/>Save cloud backup</button><button disabled={syncBusy} onClick={()=>void cloudBackupAction('list')}><RotateCw size={15}/>{cloudBackups?'Refresh backups':'View cloud backups'}</button></div>{cloudBackups&&<div className="cloud-backup-list">{cloudBackups.length===0?<p>No cloud backups yet.</p>:cloudBackups.map(item=><div className="text-row" key={item.id}><span><strong>{item.kind==='automatic'?'Cloud revision '+item.revision:'Manual / recovery backup'}</strong><small>{new Date(item.createdAt).toLocaleString()}</small></span><button disabled={syncBusy||!loaded||!!pending.current||saving.current} onClick={()=>void cloudBackupAction('restore',item.id)}>Restore</button></div>)}</div>}</>:<p className="muted">Sign in to your sync account to access cloud backups.</p>}
    <p>Card data updated: {catalog&&Number.isFinite(Date.parse(catalog.updated))?new Date(catalog.updated).toLocaleString():'Unknown'}.</p>
    <button disabled={syncBusy||!syncUrl.trim()} onClick={()=>void refreshCardCatalog()}>Get latest card info</button>
    {catalogChanges.length>0&&<details><summary>Updated cards in {catalogChanges.length} saved {catalogChanges.length===1?'deck':'decks'}</summary><ul>{catalogChanges.map(item=><li key={item.deckId}>{item.name}: {item.changed.map(id=>`${byId.get(id)?.name??id} (${id})`).join(', ')}</li>)}</ul><p>Review these cards and current format rules before playing. This comparison lasts until the next refresh or page reload.</p></details>}
@@ -928,7 +971,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
   {remoteConflict&&<div className="sync-conflict" role="alert">
    <strong>These workspaces differ.</strong><p>Cloud revision {remoteConflict.revision}, saved {new Date(remoteConflict.updatedAt).toLocaleString()}. Choose one copy; the other will be replaced. Back up this device first if needed.</p>
    <div className="actions">
-    <button disabled={syncBusy||pending.current!==null||saving.current} onClick={()=>{if(confirm('Replace this device’s workspace with the cloud copy? Export a backup first if you need to keep these local changes.'))void resolveWorkspaceConflict('cloud')}}>Use cloud copy on this device</button>
+    <button disabled={syncBusy||pending.current!==null||saving.current} onClick={()=>{if(confirm('Replace this device’s workspace with the cloud copy? A cloud backup of this device will be saved first.'))void resolveWorkspaceConflict('cloud')}}>Use cloud copy on this device</button>
     <button className="danger" disabled={syncBusy||pending.current!==null||saving.current} onClick={()=>{if(confirm('Replace the cloud workspace with this device’s copy? This affects every device on your account.'))void resolveWorkspaceConflict('device')}}>Replace cloud with this device</button>
    </div>
   </div>}
