@@ -1,0 +1,14 @@
+name: TCGplayer export tests
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tcgplayer-export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --import ./scripts/test-resolver.mjs --test tests/tcgplayer-export.test.mjs
