@@ -155,6 +155,44 @@ export function adjustEffectiveOwned(workspace:Workspace,cardId:string,foil:bool
  }else{let remaining=-delta;for(const row of contributors){const taken=Math.min(row.count,remaining);row.count-=taken;remaining-=taken;if(!remaining)break}}
  return {...workspace,collection:collection.filter(row=>row.count>0)};
 }
+
+/** Import one SWUDB object, an array, or consecutive JSON objects/arrays.
+ * Standalone Markdown code fences are accepted for copy/paste from chat. */
+export function parseDeckBatch(text:string):Deck[]{
+ const source=text.replace(/^\uFEFF/,'').replace(/^[ \t]*\x60{3}(?:json)?[ \t]*\r?$/gim,'').trim();
+ if(!source)throw Error('Paste at least one SWUDB deck JSON.');
+ const decks:Deck[]=[];
+ let pos=0;
+ while(pos<source.length){
+  while(pos<source.length&&/\s/.test(source[pos]))pos++;
+  if(pos===source.length)break;
+  const start=pos;
+  if(source[pos]!=='{'&&source[pos]!=='[')throw Error('Expected JSON for deck '+(decks.length+1)+'; remove any surrounding prose.');
+  const stack:string[]=[];
+  let quoted=false,escaped=false;
+  for(;pos<source.length;pos++){
+   const ch=source[pos];
+   if(quoted){if(escaped)escaped=false;else if(ch==='\\')escaped=true;else if(ch==='"')quoted=false;continue}
+   if(ch==='"'){quoted=true;continue}
+   if(ch==='{'||ch==='[')stack.push(ch==='{'?'}':']');
+   else if(ch==='}'||ch===']'){
+    if(stack.pop()!==ch)throw Error('Mismatched JSON brackets near deck '+(decks.length+1));
+    if(!stack.length){pos++;break}
+   }
+  }
+  if(stack.length||quoted)throw Error('Incomplete JSON near deck '+(decks.length+1));
+  let parsed:any;
+  try{parsed=JSON.parse(source.slice(start,pos))}catch{throw Error('Invalid JSON near deck '+(decks.length+1))}
+  const items=Array.isArray(parsed)?parsed:[parsed];
+  if(!items.length)throw Error('A deck array cannot be empty.');
+  if(decks.length+items.length>500)throw Error('Import at most 500 decks at a time.');
+  for(const item of items){
+   try{decks.push(parseDeck(JSON.stringify(item)))}catch(error){throw Error('Deck '+(decks.length+1)+': '+(error instanceof Error?error.message:String(error)))}
+  }
+ }
+ return decks;
+}
+export function appendImportedDecks(workspace:Workspace,decks:Deck[]):Workspace{return {...workspace,decks:[...workspace.decks,...decks]}}
 export function parseDeck(text:string):Deck{const d=JSON.parse(text);if(!d||typeof d!=='object')throw Error('Expected a SWUDB deck object');const ref=(x:any,label:string)=>{if(!x||typeof x.id!=='string'||x.count!==1)throw Error(`${label} needs an id and count: 1`);return normalizeId(x.id)};const entries=(a:any,label:string):Entry[]=>{if(!Array.isArray(a))throw Error(`${label} must be an array`);const m=new Map<string,number>();for(const e of a){if(!e||typeof e.id!=='string'||!Number.isInteger(e.count)||e.count<1||e.count>100)throw Error(`Invalid ${label} entry`);const id=normalizeId(e.id);m.set(id,(m.get(id)||0)+e.count)}return [...m].map(([id,count])=>({id,count}))};return {uid:makeId(),name:String(d.metadata?.name||'Imported deck').slice(0,200),author:String(d.metadata?.author||''),leader:ref(d.leader,'Leader'),base:ref(d.base,'Base'),deck:entries(d.deck,'Deck'),sideboard:entries(d.sideboard||[],'Sideboard'),notes:''}}
 export function deckExport(d:Deck){if(!d.leader||!d.base)throw Error('Choose a leader and base first');return {metadata:{name:d.name,author:d.author||'Holocron'},leader:{id:d.leader,count:1},base:{id:d.base,count:1},deck:d.deck,sideboard:d.sideboard}}
 export function forceTableDeckUrl(deck:Deck){
