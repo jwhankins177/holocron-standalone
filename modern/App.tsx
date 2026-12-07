@@ -873,7 +873,7 @@ const revision=useRef(0),pending=useRef<Workspace|null>(null),saving=useRef(fals
  {massEntry&&<Modal label="TCGplayer Mass Entry" onDismiss={()=>setMassEntry(null)}><section className="modal">
   <button className="close" aria-label="Close Mass Entry" onClick={()=>setMassEntry(null)}><X/></button>
   <h2>TCGplayer Mass Entry</h2>
-  <p>Copy into TCGplayer Mass Entry with Star Wars: Unlimited selected. Each card starts at 1. Edit quantities here before copying.</p>
+  <p>Copy into TCGplayer Mass Entry with Star Wars: Unlimited selected. Identical cards are combined into one line. Edit quantities here before copying.</p>
   {massEntry.unmatched.length>0&&<p className="warning">Skipped IDs without a catalog match: {massEntry.unmatched.join(', ')}</p>}
   {massEntry.copyError&&<p className="warning" role="alert">Clipboard unavailable. Select and copy the text manually or download the TXT file.</p>}
   <label>Mass Entry text<textarea rows={10} value={massEntry.text} onChange={e=>setMassEntry({...massEntry,text:e.target.value})}/></label>
