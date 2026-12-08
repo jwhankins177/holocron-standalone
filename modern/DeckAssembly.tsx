@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import CardList,{CardArtButton} from './components/card-list';
 import type {ReactNode} from 'react';
-import {compareCards,defaultSort,orderedAspects} from './lib/card-display';
+import {compareCards,assemblySort,orderedAspects} from './lib/card-display';
 import type {Card,Deck,Owned} from './lib/model';
 
 type Props = {
@@ -31,7 +31,7 @@ export default function DeckAssembly({deck,byId,collection,onBack,aspectIcons}:P
  }
  const sortEntries=(entries:Deck['deck'])=>[...entries].sort((a,b)=>{
   const first=byId.get(a.id),second=byId.get(b.id);
-  return first&&second?compareCards(first,second,defaultSort,quantities,quantities):
+  return first&&second?compareCards(first,second,assemblySort,quantities,quantities):
    Number(!first)-Number(!second)||a.id.localeCompare(b.id);
  });
  const sections=[
@@ -56,7 +56,7 @@ export default function DeckAssembly({deck,byId,collection,onBack,aspectIcons}:P
   {total===0&&<p>This deck has no cards to assemble yet.</p>}
   {sections.filter(section=>section.entries.length>0).map(section=><section className="assembly-section" key={section.name}>
    <h3>{section.name}</h3>
-   {view==='images'?<CardList byId={byId} label={section.name} entries={section.entries.map(entry=>({id:entry.id,count:entry.count,detail:(checked.has(section.name+':'+entry.id)?'✓ Pulled':'To pull')+' · '+(ownedCopies.get(byId.get(entry.id)?.core??entry.id)??0)+' owned'}))} onSelect={card=>setChecked(previous=>{const next=new Set(previous),key=section.name+':'+card.id;if(next.has(key))next.delete(key);else next.add(key);return next})} selectLabel="Toggle pulled"/>:<div className="table-scroll"><table>
+   {view==='images'?<CardList byId={byId} label={section.name} entries={section.entries.map(entry=>({id:entry.id,count:entry.count,detail:(checked.has(section.name+':'+entry.id)?'✓ Pulled':'To pull')+' · '+(ownedCopies.get(byId.get(entry.id)?.core??entry.id)??0)+' owned'}))} onSelect={card=>setChecked(previous=>{const next=new Set(previous),key=section.name+':'+card.id;if(next.has(key))next.delete(key);else next.add(key);return next})} selectLabel="Toggle pulled"/>:<div className="table-scroll"><table className="assembly-table">
     <thead><tr><th scope="col">Done</th><th scope="col" aria-label="Card image"></th><th scope="col">Card</th><th scope="col">Need</th><th scope="col">Owned</th><th scope="col">Color</th><th scope="col">Cost</th><th scope="col">Special</th></tr></thead>
     <tbody>{section.entries.map(entry=>{
      const key=section.name+':'+entry.id;

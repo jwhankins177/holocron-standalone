@@ -10,6 +10,7 @@ export const sortLabels = {
 type SortKey = keyof typeof sortLabels;
 export type SortRule = {key: SortKey; direction: 'asc' | 'desc'};
 export const defaultSort: SortRule[] = [{key: 'cost', direction: 'asc'}, {key: 'aspects', direction: 'asc'}];
+export const assemblySort: SortRule[] = [{key: 'aspects', direction: 'asc'}, {key: 'cost', direction: 'asc'}];
 export const aspectOrder = ['Vigilance', 'Command', 'Aggression', 'Cunning', 'Heroism', 'Villainy'];
 const aspectRank = (aspect: string) => {
   const rank = aspectOrder.indexOf(aspect);

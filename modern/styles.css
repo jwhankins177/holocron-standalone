@@ -222,25 +222,34 @@ select option,select optgroup{background-color:#fff;color:var(--ink)}
 .assembly-progress{margin-bottom:18px}
 .assembly-section{margin-bottom:20px}
 .assembly-section h3{margin-bottom:8px}
-.assembly-section table{table-layout:fixed;font-size:13px}
-.assembly-section :is(th,td){padding:6px;text-align:center}
-.assembly-section th:first-child{width:48px}
-.assembly-section th:nth-child(2){width:44px}
-.assembly-thumbnail{display:block;width:32px;height:38px;object-fit:contain;margin-inline:auto}
-.assembly-section :is(th,td):nth-child(3){text-align:left;white-space:normal;overflow-wrap:anywhere}
-.assembly-section th:nth-child(n+4){width:52px}
-.assembly-section td small{color:var(--muted);line-height:1.35}
-.assembly-section td:first-child{padding:0}
+.assembly-section{min-width:0}
+.assembly-section .table-scroll{max-width:100%;min-width:0;overflow-x:auto}
+.assembly-table{table-layout:fixed;font-size:13px;min-width:560px}
+.assembly-table :is(th,td){padding:8px 6px;text-align:center;vertical-align:middle}
+.assembly-table th:first-child{width:48px}
+.assembly-table th:nth-child(2){width:80px}
+.deck-assembly .assembly-table .assembly-thumbnail{display:inline-flex;width:60px;height:78px;max-width:100%;margin-inline:auto;align-items:center;justify-content:center}
+.deck-assembly .assembly-thumbnail>.shared-highlight-art{max-width:100%;max-height:100%;min-width:0}
+.deck-assembly .assembly-thumbnail img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+.assembly-table :is(th,td):nth-child(3){text-align:left;white-space:normal;overflow-wrap:anywhere}
+.assembly-table th:nth-child(n+4){width:56px}
+.assembly-table td small{color:var(--muted);line-height:1.35}
+.assembly-table td:first-child{padding:0}
 .assembly-check{display:grid;place-items:center;min-height:44px;cursor:pointer}
 .assembly-check input[type=checkbox]{width:20px;height:20px;margin:0}
 .assembly-aspects .dots{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:3px}
 .assembly-neutral>span{background:var(--muted)}
+/* Shared CardList uses three different columns; never apply assembly checklist widths to it. */
+.deck-assembly .shared-card-list table{table-layout:auto;min-width:360px;white-space:normal;font-size:13px}
+.deck-assembly .shared-card-list :is(th,td){padding:8px;vertical-align:middle;text-align:left}
+.deck-assembly .shared-card-list th:first-child{width:50%}
+.deck-assembly .shared-card-list td{overflow-wrap:anywhere}
+.deck-assembly .shared-card-list td button{max-width:100%;min-height:36px;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:600px){
- .assembly-section :is(th,td){padding:4px 2px}
- .assembly-section th:first-child{width:44px}
- .assembly-section th:nth-child(2){width:36px}
- .assembly-section th:nth-child(n+4){width:32px}
- .assembly-section th:last-child{width:39px}
+ .assembly-table :is(th,td){padding:6px 4px}
+ .assembly-table th:nth-child(2){width:64px}
+ .deck-assembly .assembly-table .assembly-thumbnail{width:50px;height:66px}
+ .assembly-table th:nth-child(n+4){width:52px}
  .assembly-aspects .dots>span{width:9px;height:9px}
 }
 
