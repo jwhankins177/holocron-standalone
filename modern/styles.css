@@ -267,3 +267,7 @@ select option,select optgroup{background-color:#fff;color:var(--ink)}
 .card-kind-picker>div button{font-size:11px;text-align:left}
 @media(max-width:600px){.card-kind-picker{min-width:145px;flex:1}.card-kind-picker>div{left:0;right:auto}}
 .card-value-label{display:block;text-align:center;font-size:.85rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.35;margin:.35rem 0 0;color:inherit}
+
+/* Price-only gallery: consistent line height even for unpriced cards. */
+.card-tile.price-only{background:transparent;align-self:start;min-width:0}
+.card-tile.price-only .card-value-label{min-height:1.35em;flex:none;white-space:nowrap}
