@@ -29,7 +29,7 @@ The local server accepts only the loopback hosts `127.0.0.1:41731` and
 ## Card prices
 
 Enable **Options → Show card values** and select **Refresh price database** in
-Options or My collection. Holocron downloads the Star Wars: Unlimited price
+Options. Holocron downloads the Star Wars: Unlimited price
 snapshot from https://tcgcsv.com/ server-side; no API key or subscription is
 needed. The old TCG_API_KEY environment variable is no longer used.
 
@@ -42,11 +42,11 @@ device can download the same database and keep a local offline copy.
 On Railway the snapshot is stored alongside HOLOCRON_SYNC_DATABASE on the
 persistent volume (or set HOLOCRON_PRICE_CACHE to another writable path). The
 standalone server defaults to ~/.holocron/card-prices.json. Clear offline prices
-removes the device cache only, not the shared server snapshot.
+in Options removes the device cache only, not the shared server snapshot.
 
 Prices are indicative USD TCGplayer market estimates, not appraisals. Holocron
 matches exact set, collector number and title; unmatched or ambiguous printings
-and finishes remain unpriced. Collection values count owned copies by finish.
+and finishes remain unpriced. Card images show one USD amount underneath. Collection cards show the total for owned copies of the exact printing and selected finish; catalog cards show a single-copy price. Unknown amounts are omitted.
 Deck estimates use the specified printing's non-foil price (foil for foil-only
 printings), including leader, base and sideboard. Missing prices are excluded and
 identified. TCGCSV does not provide condition-specific SKU pricing. The market
