@@ -9,7 +9,7 @@ type PriceMeta=Omit<PriceSnapshot,'values'>;
 const snapshotKey='__snapshot__';
 const Context=createContext<{enabled:boolean;values:ValueMap;busy:boolean;hasSnapshot:boolean;check:(id:string)=>void}>({enabled:false,values:{},busy:false,hasSnapshot:false,check:()=>{}});
 export const CardValueProvider=Context.Provider;
-const money=(value:number|null|undefined)=>value==null?'Unavailable':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value);
+export const formatMoney=(value:number|null|undefined)=>value==null?'Unavailable':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value);
 
 function database():Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{
@@ -86,7 +86,7 @@ export function useCardValues(enabled:boolean,collection:Owned[],byId:ReadonlyMa
   try{await saveSnapshot(snapshot)}catch{setMessage('Prices loaded, but offline storage is unavailable on this device.')}
  }
  useEffect(()=>{
-  if(!enabled||!cacheReady||inFlight.current)return;
+  if(!enabled||!cacheReady||inFlight.current||(!token&&location.protocol==='https:'))return;
   let cancelled=false;
   inFlight.current=true;setBusy(true);
   void request('').then(raw=>{if(!cancelled)return adopt(validateSnapshot(raw))}).catch(()=>{/* Offline or signed out: retain saved prices. */}).finally(()=>{inFlight.current=false;setBusy(false)});
@@ -125,9 +125,9 @@ export function CardValueLabel({card}:{card:Card}){
  if(!value&&hasSnapshot)return <span className="card-value-label">Value unavailable</span>;
  if(!value)return <button type="button" className="card-value-label" disabled={busy} onClick={()=>check(card.id)}>Load price database</button>;
  return <span className="card-value-label">{value.reported.length
-  ?value.reported.map(price=>`${price.finish}: ${money(price.amount)}${price.asOf?' ('+price.asOf+')':''}`).join(' · ')
+  ?value.reported.map(price=>`${price.finish}: ${formatMoney(price.amount)}${price.asOf?' ('+price.asOf+')':''}`).join(' · ')
   :'Value unavailable'}{value.productUrl&&<> · <a href={value.productUrl} target="_blank" rel="noreferrer">TCGplayer</a></>}</span>;
 }
 export function ValueSummary({amount,missing}:{amount:number;missing:number}){
- return <span>Estimated collection value: <strong>{money(amount)}</strong>{missing>0&&` · ${missing.toLocaleString()} copies without a matching price`}</span>;
+ return <span>Estimated collection value: <strong>{formatMoney(amount)}</strong>{missing>0&&` · ${missing.toLocaleString()} copies without a matching price`}</span>;
 }
