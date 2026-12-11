@@ -259,7 +259,7 @@ export function createSyncServer({
       'Access-Control-Allow-Origin':origin,
       'Vary':'Origin',
       'Access-Control-Allow-Methods':'GET,POST,PUT,OPTIONS',
-      'Access-Control-Allow-Headers':'Authorization,Content-Type,If-None-Match',
+      'Access-Control-Allow-Headers':'Authorization,Content-Type,If-None-Match,X-Holocron-Request',
       'Access-Control-Max-Age':'600',
     } : {};
     if (request.method==='OPTIONS') {
