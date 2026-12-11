@@ -1,76 +1,152 @@
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
+import {dirname,join} from 'node:path';
+import {homedir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 
 const defaultCatalog=fileURLToPath(new URL('./public/catalog.json',import.meta.url));
-const failure=(message,status)=>Object.assign(Error(message),{status});
+const defaultCache=process.env.HOLOCRON_PRICE_CACHE||join(homedir(),'.holocron','card-prices.json');
+const failure=(message,status=502)=>Object.assign(Error(message),{status});
 const normalizedNumber=value=>String(value??'').split('/')[0].trim().toUpperCase().replace(/^0+(?=\d)/,'');
+const normalizedName=value=>String(value??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const amount=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0?value:null;
+const validId=id=>typeof id==='string'&&/^[A-Z0-9]+_[A-Z0-9-]+$/.test(id)&&id.length<=80;
+const validDate=value=>typeof value==='string'&&Number.isFinite(Date.parse(value));
+const hasPrice=value=>value.normal!==null||value.foil!==null;
+const emptySnapshot=()=>({source:'TCGCSV',sourceUpdatedAt:null,fetchedAt:null,matched:0,priced:0,catalogCount:0,values:{}});
 
-export function createCardValueService({apiKey=process.env.TCG_API_KEY||'',catalogPath=defaultCatalog,fetchImpl=globalThis.fetch}={}) {
-  let catalogPromise,setsPromise;
-  const cache=new Map(),pending=new Map();
-  async function get(path) {
-    let response;
-    try {
-      response=await fetchImpl('https://api.tcgapi.dev'+path,{
-        headers:{'X-API-Key':apiKey},signal:AbortSignal.timeout(20000),
-      });
-    } catch {
-      throw failure('Could not reach the card value provider.',502);
-    }
-    if(response.status===429)throw failure('The card value provider’s daily request limit was reached. Try again after its reset.',429);
-    if(!response.ok)throw failure(`Card value provider returned HTTP ${response.status}.`,502);
-    let payload;
-    try { payload=await response.json(); } catch { throw failure('Card value provider returned invalid JSON.',502); }
-    if(!payload||typeof payload!=='object')throw failure('Card value provider returned invalid data.',502);
-    return payload;
-  }
-  async function loadCatalog() {
-    if(!catalogPromise)catalogPromise=readFile(catalogPath,'utf8').then(JSON.parse).catch(error=>{catalogPromise=undefined;throw error});
-    return catalogPromise;
-  }
-  async function loadSets() {
-    if(!setsPromise)setsPromise=get('/v1/sets?game=star-wars-unlimited&per_page=100').then(payload=>{
-      if(!Array.isArray(payload.data)||payload.meta?.has_more)throw failure('Could not read the complete provider set list.',502);
-      return payload.data;
-    }).catch(error=>{setsPromise=undefined;throw error});
-    return setsPromise;
-  }
-  async function lookup(id) {
-    if(!apiKey.trim())throw failure('Card values are not configured. Set TCG_API_KEY on the server.',503);
-    if(typeof id!=='string'||!/^([A-Z0-9]+)_[A-Z0-9-]+$/.test(id)||id.length>80)throw failure('Invalid card ID.',400);
-    const saved=cache.get(id);
-    if(saved&&Date.now()-Date.parse(saved.fetchedAt)<24*60*60*1000)return saved;
-    const unavailable=()=>({id,fetchedAt:new Date().toISOString(),normal:null,foil:null,reported:[]});
-    const catalog=await loadCatalog(),card=catalog.cards.find(item=>item.id===id);
-    if(!card){const result=unavailable();cache.set(id,result);return result}
-    const setName=catalog.sets.find(item=>item.code===card.set)?.name;
-    const sets=(await loadSets()).filter(set=>set.name===setName);
-    if(sets.length!==1){const result=unavailable();cache.set(id,result);return result}
-    const params=new URLSearchParams({game:'star-wars-unlimited',set_id:String(sets[0].id),q:card.name,per_page:'100',type:'Cards'});
-    const payload=await get('/v1/search?'+params);
-    if(!Array.isArray(payload.data)||payload.meta?.has_more)throw failure('Card search was incomplete; the value could not be matched safely.',502);
-    const matches=payload.data.filter(item=>item.set_name===setName&&item.game_slug==='star-wars-unlimited'&&
-      item.product_type==='Cards'&&normalizedNumber(item.number)===normalizedNumber(card.number));
-    if(matches.length>1)throw failure('Multiple provider products match this printing.',502);
-    if(!matches.length){const result=unavailable();cache.set(id,result);return result}
-    const item=matches[0];
-    if(!Number.isSafeInteger(item.tcgplayer_id)||item.tcgplayer_id<=0)throw failure('Provider product ID is invalid.',502);
-    const detail=await get('/v1/cards/tcgplayer/'+item.tcgplayer_id);
-    const product=detail.data;
-    if(!product||product.tcgplayer_id!==item.tcgplayer_id||product.set_name!==setName||
-      normalizedNumber(product.number)!==normalizedNumber(card.number)||!Array.isArray(product.prices))throw failure('Provider product did not match the card printing.',502);
-    const reported=product.prices.map(price=>{
-      if(!price||typeof price.printing!=='string'||!(price.market_price===null||typeof price.market_price==='number'&&Number.isFinite(price.market_price)&&price.market_price>=0))throw failure('Provider returned an invalid price.',502);
-      return {finish:price.printing,amount:price.market_price,asOf:typeof price.market_price_as_of==='string'?price.market_price_as_of:null};
-    });
-    const exact=finish=>{const values=reported.filter(price=>price.finish===finish);return values.length===1?values[0].amount:null};
-    const result={id,fetchedAt:new Date().toISOString(),normal:card.foilOnly?null:exact('Normal'),foil:exact('Foil'),reported,
-      productUrl:'https://www.tcgplayer.com/product/'+item.tcgplayer_id};
-    cache.set(id,result);
-    return result;
-  }
-  return async id=>{
-    if(!pending.has(id))pending.set(id,lookup(id).finally(()=>pending.delete(id)));
-    return pending.get(id);
+// Match exact set + collector number + title. Never fall back to a different
+// printing, or choose arbitrarily between multiple products.
+export function matchGroups(sets,groups){
+ const result=[];
+ for(const set of sets){
+  const candidates=groups.filter(group=>Number.isSafeInteger(group.groupId)&&group.groupId>0&&
+   (normalizedName(group.name)===normalizedName(set.name)||normalizedName(group.abbreviation)===normalizedName(set.code)));
+  if(candidates.length===1)result.push({code:set.code,groupId:candidates[0].groupId});
+ }
+ // A group shared by multiple catalog set codes is ambiguous.
+ return result.filter(entry=>result.filter(other=>other.groupId===entry.groupId).length===1);
+}
+function titleMatches(card,product){
+ const name=normalizedName(product.name);
+ const title=normalizedName(card.name+' '+(card.subtitle||''));
+ if(!title)return false;
+ if(name===title)return true;
+ const variant=normalizedName(card.variant);
+ return variant&&variant!=='normal'&&name===title+variant;
+}
+export function matchGroup(cards,products,prices,sourceUpdatedAt,fetchedAt){
+ const productByNumber=new Map(),priceById=new Map(),values={};
+ for(const product of products){
+  if(!Number.isSafeInteger(product.productId)||product.productId<=0||!Array.isArray(product.extendedData))continue;
+  const number=normalizedNumber(product.extendedData.find(field=>field.name==='Number'||field.displayName==='Card Number')?.value);
+  if(!number)continue;
+  if(!productByNumber.has(number))productByNumber.set(number,[]);
+  productByNumber.get(number).push(product);
+ }
+ for(const price of prices){
+  if(!Number.isSafeInteger(price.productId)||typeof price.subTypeName!=='string')continue;
+  if(!priceById.has(price.productId))priceById.set(price.productId,[]);
+  priceById.get(price.productId).push(price);
+ }
+ for(const card of cards){
+  if(!validId(card.id))continue;
+  const candidates=(productByNumber.get(normalizedNumber(card.number))||[]).filter(product=>titleMatches(card,product));
+  if(candidates.length!==1)continue;
+  const product=candidates[0];
+  const reported=(priceById.get(product.productId)||[]).map(price=>({
+   finish:price.subTypeName,amount:amount(price.marketPrice),asOf:sourceUpdatedAt.slice(0,10),
+   low:amount(price.lowPrice),mid:amount(price.midPrice),high:amount(price.highPrice),
+  }));
+  const exact=finish=>{
+   const matches=reported.filter(row=>row.finish.trim().toLowerCase()===finish);
+   return matches.length===1?matches[0].amount:null;
   };
+  values[card.id]={id:card.id,fetchedAt,normal:card.foilOnly?null:exact('normal'),foil:exact('foil'),reported,
+   productUrl:'https://www.tcgplayer.com/product/'+product.productId};
+ }
+ // Two different catalog printings must not silently share one provider product.
+ const used=new Map();
+ for(const value of Object.values(values))used.set(value.productUrl,(used.get(value.productUrl)||0)+1);
+ for(const [id,value] of Object.entries(values))if(used.get(value.productUrl)>1)delete values[id];
+ return values;
+}
+
+export function createCardValueService({catalogPath=defaultCatalog,cachePath=defaultCache,fetchImpl=globalThis.fetch,requestDelay=100,checkInterval=60000}={}){
+ let snapshot=emptySnapshot(),loading,job,lastAttempt=0,error=null,progress='';
+ async function load(){
+  if(!loading)loading=(async()=>{
+   if(!cachePath)return;
+   try{
+    const saved=JSON.parse(await readFile(cachePath,'utf8'));
+    if(saved.source==='TCGCSV'&&validDate(saved.sourceUpdatedAt)&&validDate(saved.fetchedAt)&&saved.values&&typeof saved.values==='object'&&!Array.isArray(saved.values))snapshot=saved;
+   }catch(err){if(err.code!=='ENOENT')console.warn('Card price cache could not be loaded; a refresh can rebuild it.')}
+  })();
+  await loading;
+ }
+ async function get(path,asText=false){
+  if(requestDelay>0)await delay(requestDelay);
+  let response;
+  try{response=await fetchImpl('https://tcgcsv.com'+path,{headers:{'User-Agent':'Holocron/0.1.16'},signal:AbortSignal.timeout(30000)})}
+  catch{throw failure('Could not reach TCGCSV. Previous prices are preserved.')}
+  if(!response.ok)throw failure('TCGCSV returned HTTP '+response.status+'. Previous prices are preserved.');
+  if(asText)return (await response.text()).trim();
+  let data;
+  try{data=await response.json()}catch{throw failure('TCGCSV returned invalid JSON.')}
+  if(data?.success!==true||!Array.isArray(data.results)||(typeof data.totalItems==='number'&&data.totalItems!==data.results.length))throw failure('TCGCSV returned an incomplete response.');
+  return data.results;
+ }
+ async function rebuild(){
+  progress='Checking for a new daily price snapshot…';
+  const timestamp=await get('/last-updated.txt',true);
+  if(!validDate(timestamp))throw failure('TCGCSV returned an invalid snapshot timestamp.');
+  const sourceUpdatedAt=new Date(timestamp).toISOString();
+  if(snapshot.sourceUpdatedAt&&Date.parse(sourceUpdatedAt)<=Date.parse(snapshot.sourceUpdatedAt)){
+   progress='Price database is already current.';return;
+  }
+  const catalog=JSON.parse(await readFile(catalogPath,'utf8'));
+  if(!Array.isArray(catalog.cards)||!Array.isArray(catalog.sets))throw failure('Card catalog is unavailable.');
+  const groups=await get('/tcgplayer/79/groups');
+  const mappings=matchGroups(catalog.sets,groups);
+  if(!mappings.length)throw failure('No SWU sets could be matched to TCGCSV.');
+  const fetchedAt=new Date().toISOString(),values={};
+  for(const [index,mapping] of mappings.entries()){
+   progress='Downloading SWU set '+(index+1)+' of '+mappings.length+'…';
+   const base='/tcgplayer/79/'+mapping.groupId;
+   const products=await get(base+'/products'),prices=await get(base+'/prices');
+   Object.assign(values,matchGroup(catalog.cards.filter(card=>card.set===mapping.code),products,prices,sourceUpdatedAt,fetchedAt));
+  }
+  const matched=Object.keys(values).length,priced=Object.values(values).filter(hasPrice).length;
+  if(!priced||snapshot.priced&&priced<snapshot.priced*.7)throw failure('New snapshot has unexpectedly low price coverage. Previous prices are preserved.');
+  const next={source:'TCGCSV',sourceUpdatedAt,fetchedAt,matched,priced,catalogCount:catalog.cards.length,values};
+  if(cachePath){
+   const temporary=cachePath+'.tmp';
+   await mkdir(dirname(cachePath),{recursive:true});
+   try{await writeFile(temporary,JSON.stringify(next),{mode:0o600});await rename(temporary,cachePath)}
+   catch(err){await rm(temporary,{force:true}).catch(()=>{});throw err}
+  }
+  snapshot=next;
+  progress='Price database refreshed.';
+ }
+ const state=(includeValues=true)=>{
+  const {values,...meta}=snapshot;
+  return {...meta,refreshing:!!job,error,progress,...(includeValues?{values}:{})};
+ };
+ async function start(){
+  await load();
+  if(!job&&(!lastAttempt||Date.now()-lastAttempt>=checkInterval)){
+   lastAttempt=Date.now();error=null;
+   job=rebuild().catch(err=>{error=err.status?err.message:'Unable to save or build the price database. Previous prices are preserved.';progress='Refresh failed.'}).finally(()=>{job=undefined});
+  }
+  return state(false);
+ }
+ const lookup=async id=>{
+  if(!validId(id))throw failure('Invalid card ID.',400);
+  await load();
+  return snapshot.values[id]||{id,fetchedAt:snapshot.fetchedAt||new Date().toISOString(),normal:null,foil:null,reported:[]};
+ };
+ lookup.status=async(includeValues=true)=>{await load();return state(includeValues)};
+ lookup.refresh=start;
+ lookup.waitForIdle=async()=>{await job;return state()};
+ return lookup;
 }
