@@ -31,13 +31,13 @@ export function createStaticHandler({
   const staticRoot=resolve(root);
   return async (request,response) => {
     if (!allowedHosts.has(String(request.headers.host||'').toLowerCase())) return fail(response,400,'Invalid host');
-    if (!['GET','HEAD'].includes(request.method)) return fail(response,405,'Method unavailable');
     const url=new URL(request.url,'http://localhost');
-    if(url.pathname==='/api/card-value'&&request.method==='GET'){
+    if (!['GET','HEAD'].includes(request.method)&&!(url.pathname==='/api/card-values/refresh'&&request.method==='POST')) return fail(response,405,'Method unavailable');
+    if((url.pathname==='/api/card-value'&&request.method==='GET')||(url.pathname==='/api/card-values'&&request.method==='GET')||(url.pathname==='/api/card-values/refresh'&&request.method==='POST')){
       const origin=request.headers.origin;
       if(request.headers['x-holocron-request']!=='1'||origin&&origin!==`http://${request.headers.host}`)return fail(response,403,'Forbidden');
       try{
-        const value=await cardValue(url.searchParams.get('id'));
+        const value=url.pathname==='/api/card-values/refresh'?await cardValue.refresh():url.pathname==='/api/card-values'?await cardValue.status(url.searchParams.get('status')!=='1'):await cardValue(url.searchParams.get('id'));
         response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
         return response.end(JSON.stringify(value));
       }catch(error){

@@ -152,7 +152,7 @@ export function createSyncServer({
   allowedOrigins = (process.env.HOLOCRON_ALLOWED_ORIGINS || 'http://127.0.0.1:41731,http://localhost:41731').split(',').map(value=>value.trim()).filter(Boolean),
   database = new DatabaseSync(databasePath),
   fetchImpl = globalThis.fetch,
-  cardValue = createCardValueService({catalogPath,fetchImpl}),
+  cardValue = createCardValueService({catalogPath,fetchImpl,cachePath:databasePath===':memory:'?null:(process.env.HOLOCRON_PRICE_CACHE||databasePath+'.prices.json')}),
 }={}) {
   const registrationCodeHash=typeof registrationCode==='string'&&registrationCode.trim()
     ?Buffer.from(digest(registrationCode.trim()),'hex')
@@ -259,7 +259,7 @@ export function createSyncServer({
       'Access-Control-Allow-Origin':origin,
       'Vary':'Origin',
       'Access-Control-Allow-Methods':'GET,POST,PUT,OPTIONS',
-      'Access-Control-Allow-Headers':'Authorization,Content-Type,If-None-Match',
+      'Access-Control-Allow-Headers':'Authorization,Content-Type,If-None-Match,X-Holocron-Request',
       'Access-Control-Max-Age':'600',
     } : {};
     if (request.method==='OPTIONS') {
@@ -361,6 +361,12 @@ export function createSyncServer({
         return json(response,401,{error:'invalid_credentials',message:'Username or password is incorrect.'},cors);
       }
       const user=authorize(request);
+      if(pathname==='/api/card-values'&&request.method==='GET'||pathname==='/api/card-values/refresh'&&request.method==='POST'){
+        if(!user)return json(response,401,{error:'unauthorized'},cors);
+        if(request.headers['x-holocron-request']!=='1')return json(response,403,{error:'forbidden'},cors);
+        const value=pathname.endsWith('/refresh')?await cardValue.refresh():await cardValue.status(new URL(request.url,'http://localhost').searchParams.get('status')!=='1');
+        return json(response,200,value,cors);
+      }
       if(pathname==='/api/card-value'&&request.method==='GET'){
         if(!user)return json(response,401,{error:'unauthorized'},cors);
         const id=new URL(request.url,'http://localhost').searchParams.get('id');

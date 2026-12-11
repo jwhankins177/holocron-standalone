@@ -26,29 +26,35 @@ macOS/Linux launcher is `start-holocron.sh`.
 The local server accepts only the loopback hosts `127.0.0.1:41731` and
 `localhost:41731` by default.
 
-## Optional card values (personal proof of concept)
+## Card prices
 
-Create a free account at https://tcgapi.dev/ and configure `TCG_API_KEY` in the
-environment of the Holocron server before starting it. Do not put the key in
-the repository, a browser setting, or a backup. For Railway, add it as a
-service variable and redeploy. Hosted users must sign in to use card values.
-Turn on **Options → Show card values**, then choose **Check owned card values**
-in My collection; individual cards also have a **Check value** button.
+Enable **Options → Show card values** and select **Refresh price database** in
+Options or My collection. Holocron downloads the Star Wars: Unlimited price
+snapshot from https://tcgcsv.com/ server-side; no API key or subscription is
+needed. The old TCG_API_KEY environment variable is no longer used.
 
-Values are USD estimates, not appraisals. The provider may mislabel finishes,
-so its labels are shown as reported and missing or mismatched finishes are
-excluded from the collection total. The free account is limited to 100 API
-requests per day and may need multiple days to cover a collection. The app
-caches checked prices on this device for offline use and does not refresh them
-more than once per 24 hours. Some sets or printings cannot be matched and are
-shown as unavailable.
+TCGCSV updates once daily, around 20:00 UTC. Holocron checks the source timestamp
+before downloading, shares a single in-progress refresh, and preserves the last
+valid snapshot if a download fails. Requests use an identifying user-agent and
+are spaced at least 100 ms apart. Hosted users must sign in. Every signed-in
+device can download the same database and keep a local offline copy.
 
-This integration is intended for personal, noncommercial use. Before broader
-or commercial use, review the provider's current license, marketplace rights,
-pricing, and redistribution restrictions. The provider's license requires
-removing cached provider records after its license ends; use **Clear saved
-values** in My collection on every device and restart the server to clear its
-in-memory cache when required.
+On Railway the snapshot is stored alongside HOLOCRON_SYNC_DATABASE on the
+persistent volume (or set HOLOCRON_PRICE_CACHE to another writable path). The
+standalone server defaults to ~/.holocron/card-prices.json. Clear offline prices
+removes the device cache only, not the shared server snapshot.
+
+Prices are indicative USD TCGplayer market estimates, not appraisals. Holocron
+matches exact set, collector number and title; unmatched or ambiguous printings
+and finishes remain unpriced. Collection values count owned copies by finish.
+Deck estimates use the specified printing's non-foil price (foil for foil-only
+printings), including leader, base and sideboard. Missing prices are excluded and
+identified. TCGCSV does not provide condition-specific SKU pricing. The market
+value sort places unknown prices last.
+
+This integration is intended for personal, noncommercial use. Review current
+provider and marketplace rights before any broader or commercial use. This
+product is not endorsed or certified by TCGplayer.
 
 ## Run the sync API separately
 
