@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {RotateCw,Download} from 'lucide-react';
 
 type Progress = {done:number; total:number; error?:string};
 
@@ -98,15 +99,14 @@ export default function OfflineInstall(){
  }
  return <>
   {siteLocked&&<button onClick={()=>window.location.assign('/unlock')}>Unlock private website</button>}
-  <button disabled={busy||updateBusy} onClick={()=>void refreshSite()}>
+  <button disabled={busy||updateBusy} title="Check for app updates without clearing sign-in or collection" onClick={()=>void refreshSite()}><RotateCw size={15}/>
    {updateBusy?'Checking for updates…':'Refresh site'}
   </button>
-  <small>Checks for the latest version without clearing your sign-in or collection.</small>
   {updateMessage&&<small role="status">{updateMessage}</small>}
-  <button disabled={busy||updateBusy||ready} onClick={install}>
+  <button disabled={busy||updateBusy||ready} onClick={install}><Download size={15}/>
    {ready?'Ready for offline use':busy?'Saving artwork…':'Save for offline use'}
   </button>
-  {progress&&<small role="status">{progress.error||(busy&&progress.total?
+  {progress&&(progress.error||(busy&&progress.total>0))&&<small role="status">{progress.error||(busy&&progress.total?
    (Math.floor(progress.done/progress.total*100)+'% of artwork saved'):'')}</small>}
  </>;
 }
