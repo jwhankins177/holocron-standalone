@@ -118,8 +118,8 @@ export function useCardValues(enabled:boolean,collection:Owned[],byId:ReadonlyMa
  }).filter(row=>row.price>0).sort((a,b)=>b.price-a.price).slice(0,5),[collection,values,byId]);
  return {values,message,busy:busy||!cacheReady,refresh,check,clear,totals,enabled,meta,hasSnapshot:!!meta?.sourceUpdatedAt,highest};
 }
-export function CardValueLabel({amount}:{amount:number|null}){
+export function CardValueLabel({amount,reserveSpace=false}:{amount:number|null;reserveSpace?:boolean}){
  const {enabled}=useContext(Context);
- if(!enabled||amount===null)return null;
- return <span className="card-value-label">{formatMoney(amount)}</span>;
+ if(!enabled||(!reserveSpace&&amount===null))return null;
+ return <span className="card-value-label" aria-label={amount===null?'Price unavailable':undefined}>{amount===null?'—':formatMoney(amount)}</span>;
 }
