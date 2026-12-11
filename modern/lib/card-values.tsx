@@ -118,16 +118,8 @@ export function useCardValues(enabled:boolean,collection:Owned[],byId:ReadonlyMa
  }).filter(row=>row.price>0).sort((a,b)=>b.price-a.price).slice(0,5),[collection,values,byId]);
  return {values,message,busy:busy||!cacheReady,refresh,check,clear,totals,enabled,meta,hasSnapshot:!!meta?.sourceUpdatedAt,highest};
 }
-export function CardValueLabel({card}:{card:Card}){
- const {enabled,values,busy,check,hasSnapshot}=useContext(Context);
- if(!enabled)return null;
- const value=values[card.id];
- if(!value&&hasSnapshot)return <span className="card-value-label">Value unavailable</span>;
- if(!value)return <button type="button" className="card-value-label" disabled={busy} onClick={()=>check(card.id)}>Load price database</button>;
- return <span className="card-value-label">{value.reported.length
-  ?value.reported.map(price=>`${price.finish}: ${formatMoney(price.amount)}${price.asOf?' ('+price.asOf+')':''}`).join(' · ')
-  :'Value unavailable'}{value.productUrl&&<> · <a href={value.productUrl} target="_blank" rel="noreferrer">TCGplayer</a></>}</span>;
-}
-export function ValueSummary({amount,missing}:{amount:number;missing:number}){
- return <span>Estimated collection value: <strong>{formatMoney(amount)}</strong>{missing>0&&` · ${missing.toLocaleString()} copies without a matching price`}</span>;
+export function CardValueLabel({amount}:{amount:number|null}){
+ const {enabled}=useContext(Context);
+ if(!enabled||amount===null)return null;
+ return <span className="card-value-label">{formatMoney(amount)}</span>;
 }

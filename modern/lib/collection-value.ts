@@ -10,3 +10,17 @@ export function collectionValue(collection:Owned[],values:Readonly<Record<string
  }
  return {amount:cents/100,missing};
 }
+
+// Collection tiles show the full value of the exact owned printing and selected finish.
+// Catalog/deck tiles show a single copy. Unknown amounts never masquerade as zero.
+export function displayCardValue(price:ValuePrices|undefined,foilOnly:boolean,rows?:readonly Owned[],finish?:string):number|null{
+ if(!price)return null;
+ if(rows!==undefined){
+  const selected=rows.filter(row=>row.count>0&&(!finish||row.foil===(finish==='foil')));
+  if(!selected.length)return null;
+  let cents=0;
+  for(const row of selected){const value=price[row.foil?'foil':'normal'];if(value==null)return null;cents+=Math.round(value*100)*row.count}
+  return cents/100;
+ }
+ return price[finish==='foil'||foilOnly?'foil':'normal']??null;
+}

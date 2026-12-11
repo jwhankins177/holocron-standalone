@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectionValue} from '../modern/lib/collection-value.ts';
+import {collectionValue,displayCardValue} from '../modern/lib/collection-value.ts';
 import {effectiveCollection,validateBackup} from '../modern/lib/model.ts';
 
 test('values resolved copies by exact printing and finish and reports unpriced copies',()=>{
@@ -19,4 +19,17 @@ test('value display setting survives backup validation and rejects invalid setti
  const data={collection:[],decks:[],settings:{showCardValues:true}};
  assert.equal(validateBackup(data).settings.showCardValues,true);
  assert.throws(()=>validateBackup({...data,settings:{showCardValues:'true'}}),/card value setting/);
+});
+
+test('minimal card labels use one market amount for the exact printing and owned finish',()=>{
+ const price={normal:1.25,foil:3.50};
+ const rows=[{id:'SOR_059',foil:false,count:2},{id:'SOR_059',foil:true,count:3}];
+ assert.equal(displayCardValue(price,false,rows),13);
+ assert.equal(displayCardValue(price,false,rows,'foil'),10.5);
+ assert.equal(displayCardValue(price,false,rows,'normal'),2.5);
+ assert.equal(displayCardValue(price,false),1.25);
+ assert.equal(displayCardValue(price,true),3.5);
+ assert.equal(displayCardValue({normal:1.25,foil:null},false,rows),null);
+ assert.equal(displayCardValue(undefined,false),null);
+ assert.equal(displayCardValue({normal:0,foil:null},false),0);
 });
