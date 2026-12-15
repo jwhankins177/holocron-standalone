@@ -11,12 +11,12 @@ test('concept search combines cost, arena, roles and text; reprints deduplicate'
  const pool=strategyCatalog([a,reprint,c,d]);
  assert.equal(pool.length,3);
  assert.deepEqual(conceptSearch(pool,'cheap space removal','').map(f=>f.card.id),['a']);
- assert.equal(parseConcept('protect my leader').required[0],'protection');
+ assert.equal(parseConcept('protect my leader').required[0],'protection');assert.deepEqual(parseConcept('protect my leader').types,[]);
  assert.equal(parseConcept('cost up to 4').maxCost,4);
 });
 test('shield and unit token interactions are conditional and cannot pair duplicates',()=>{
  const a=analyzeCard(card('a',{text:'When Played: Give a friendly unit a shield token.'})),b=analyzeCard(card('b',{text:'While this unit has a shield token, it gets +1/+1.'}));
- assert(pairSynergy(a,b)?.points>0);assert.equal(pairSynergy(a,a),null);
+ assert(pairSynergy(a,b)?.points>0);assert.equal(pairSynergy(a,a),null);assert.deepEqual(conceptSearch([a,b],'cards that benefit from having shields','').map(f=>f.card.id),['b']);
  const c=analyzeCard(card('c',{text:'When Played: Create a Battle Droid token.'})),d=analyzeCard(card('d',{text:'Exploit 2'}));
  assert(pairSynergy(c,d)?.points>0);assert(findPartners(a,[a,b])[0].conditional);
 });

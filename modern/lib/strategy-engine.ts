@@ -71,7 +71,7 @@ export function findPartners(target:Facts,pool:readonly Facts[],limit=50){
 }
 const aliases:[RegExp,Role][]=[
  [/\b(?:removal|kill|destroy|board control|unit damage)\b/gi,'removal'],
- [/\b(?:protect(?:ion)?|defensive|defense|defence|bodyguard|protect my leader)\b/gi,'protection'],
+ [/\b(?:protect my leader|protect(?:ion)?|defensive|defense|defence|bodyguard)\b/gi,'protection'],
  [/\b(?:healing|heal|restore|base healing)\b/gi,'healing'],
  [/\b(?:card draw|draw cards?|draw|card advantage)\b/gi,'draw'],
  [/\b(?:ramp|resource acceleration|extra resources?)\b/gi,'ramp'],
@@ -85,6 +85,8 @@ const aliases:[RegExp,Role][]=[
 ];
 export function parseConcept(query:string){
  let remainder=query.toLowerCase();const required=new Set<Role>();
+ const shieldPayoff=/\b(?:benefits? from (?:having )?shields?|shield payoffs?|shield-dependent)\b/i.test(remainder);
+ if(shieldPayoff)remainder=remainder.replace(/\b(?:benefits? from (?:having )?shields?|shield payoffs?|shield-dependent)\b/gi,' ');
  for(const [pattern,role] of aliases)remainder=remainder.replace(pattern,()=>{required.add(role);return ' '});
  let maxCost:number|null=null,minCost:number|null=null,arena='';
  remainder=remainder.replace(/\b(?:cost(?:s|ing)?\s*)?(?:at most|<=|up to)\s*(\d+)\b/g,(_,n)=>{maxCost=Number(n);return ' '});
@@ -94,13 +96,13 @@ export function parseConcept(query:string){
  const typeWords=[...remainder.matchAll(/\b(units?|events?|upgrades?|leaders?|bases?)\b/g)].map(m=>m[1].replace(/s$/,''));
  remainder=remainder.replace(/\b(?:units?|events?|upgrades?|leaders?|bases?)\b/g,' ');
  const terms=remainder.split(/[^a-z0-9'-]+/).filter(t=>t&&!['a','an','the','my','with','that','can','for','cards','card','and','of','to','me','find','show','have','having','from','benefit','benefits','on','in'].includes(t));
- return {required:[...required],maxCost,minCost,arena,types:[...new Set(typeWords)],terms};
+ return {required:[...required],maxCost,minCost,arena,types:[...new Set(typeWords)],terms,shieldPayoff};
 }
 export function conceptSearch(pool:readonly Facts[],query:string,roleFilter:Role|''){
  const p=parseConcept(query);
  return pool.filter(f=>{
   const c=f.card,hay=[c.name,c.subtitle,c.id,c.text,c.backText,...c.traits,...c.keywords,...c.aspects].join(' ').toLowerCase();
-  return (!roleFilter||has(f,roleFilter))&&p.required.every(r=>has(f,r))&&(!p.arena||words(c.arena)===p.arena)&&(!p.types.length||p.types.includes(words(c.type)))&&(p.maxCost===null||c.cost!==null&&c.cost<=p.maxCost)&&(p.minCost===null||c.cost!==null&&c.cost>=p.minCost)&&p.terms.every(t=>hay.includes(t));
+  return (!p.shieldPayoff||f.shieldPayoff)&&(!roleFilter||has(f,roleFilter))&&p.required.every(r=>has(f,r))&&(!p.arena||words(c.arena)===p.arena)&&(!p.types.length||p.types.includes(words(c.type)))&&(p.maxCost===null||c.cost!==null&&c.cost<=p.maxCost)&&(p.minCost===null||c.cost!==null&&c.cost>=p.minCost)&&p.terms.every(t=>hay.includes(t));
  }).sort((a,b)=>(b.score??-Infinity)-(a.score??-Infinity)||label(a.card).localeCompare(label(b.card)));
 }
 export type Profile='balanced'|'aggro'|'control';
