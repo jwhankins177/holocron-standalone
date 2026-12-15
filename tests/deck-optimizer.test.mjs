@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateDeck,purchasePlan,purchaseMassEntry} from '../modern/lib/deck-optimizer.ts';
+const card=(id,extra={})=>({id,core:id,canonical:id,name:id,subtitle:'',type:'Unit',cost:2,power:2,hp:3,aspects:[],traits:[],keywords:[],arena:'Ground',text:'',backText:'',epic:'',variant:'Normal',foilOnly:false,unique:false,...extra});
+const leader=card('L',{type:'Leader',cost:null,aspects:['Command']}),base=card('B',{type:'Base',cost:null,aspects:['Vigilance']});
+const units=Array.from({length:20},(_,i)=>card('U'+i,{cost:i%6+1,aspects:['Command'],arena:i%2?'Space':'Ground',text:i%3?'':'Ambush'}));
+const alt=card('REPRINT',{...units[0],id:'REPRINT',variant:'Hyperspace'}),bad=card('BAD',{aspects:['Command','Command'],power:20,hp:20});
+const cards=[leader,base,...units,alt,bad],legal=new Set(cards.map(c=>c.id)),owned=new Map(cards.map(c=>[c.core,3]));
+const opts={leaderId:'L',baseId:'B',profile:'balanced',ownedOnly:true,allowOffAspect:false,name:'Test'};
+test('deterministic generator respects legal IDs, 50 cards, gameplay cap and repeated aspect costs',()=>{
+ const r=generateDeck(cards,legal,owned,opts);
+ assert(r.deck);assert.equal(r.deck.deck.reduce((n,x)=>n+x.count,0),50);
+ assert(!r.deck.deck.some(x=>x.id==='BAD'));
+ assert(r.deck.deck.every(x=>x.count<=3&&legal.has(x.id)));
+ assert.equal(r.deck.deck.filter(x=>['REPRINT','U0'].includes(x.id)).reduce((n,x)=>n+x.count,0)<=3,true);
+ assert.deepEqual(r.deck,generateDeck(cards,legal,owned,opts).deck);
+ assert.equal(generateDeck(cards,legal,new Map([['L',1],['B',1]]),opts).deck,null);
+ assert.equal(generateDeck(cards,new Set(['B']),owned,opts).deck,null);
+});
+test('purchase planner distinguishes independent/simultaneous needs and unknown price',()=>{
+ const a=card('A',{name:'Alpha',subtitle:'Pilot'}),b=card('B2',{name:'Beta'});
+ const d=(uid,rows)=>({uid,name:uid,author:'',leader:'',base:'',deck:rows,sideboard:[],notes:''});
+ const decks=[d('One',[{id:'A',count:3},{id:'B2',count:1}]),d('Two',[{id:'A',count:2}])];
+ const prices={A:{normal:2,foil:4}},owned=new Map([['A',1]]);
+ const independent=purchasePlan(decks,[a,b],owned,prices);
+ assert.equal(independent.rows.find(r=>r.core==='A').quantity,2);
+ assert.equal(independent.rows.find(r=>r.core==='B2').estimate,null);
+ assert.equal(independent.knownEstimate,4);assert.equal(independent.unpriced,1);
+ const both=purchasePlan(decks,[a,b],owned,prices,true);
+ assert.equal(both.rows.find(r=>r.core==='A').quantity,4);
+ assert.match(purchaseMassEntry(both.rows),/4 Alpha - Pilot/);
+ assert.match(purchaseMassEntry(both.rows),/1 Beta/);
+});
