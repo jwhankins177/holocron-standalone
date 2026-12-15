@@ -123,7 +123,7 @@ service settings rather than Config as Code.
 
 ### Build caching (v0.2.0)
 
-The first Docker build still generates the entire artwork library. Later app-only changes reuse the artwork stage and its large image layer. Catalog changes reuse cached WebP files where Railway retains the service-scoped cache. The Docker image excludes raw artwork, npm build dependencies, and local workspaces. The app shell and offline manifest are rebuilt on every code release, and the build fails if a required image is missing. The persistent `/data` volume is unchanged. To verify warm-build performance, compare the build logs of the first and second deployments; cold or evicted caches can still require a full artwork build. For local full builds, `npm run build` continues to work as before and now reuses converted WebP files in `.art-cache`.
+The first Docker build still generates the entire artwork library. Later app-only changes reuse the artwork stage and its large image layer. Catalog changes reuse cached WebP files where Railway retains the service-scoped cache. The Docker image excludes raw artwork, npm build dependencies, and local workspaces. The app shell and offline manifest are rebuilt on every code release using a validated artwork filename index copied from the artwork stage, avoiding Docker bind mounts unsupported by Railway. The build fails if a required image is missing. The persistent `/data` volume is unchanged. To verify warm-build performance, compare the build logs of the first and second deployments; cold or evicted caches can still require a full artwork build. For local full builds, `npm run build` continues to work as before and now reuses converted WebP files in `.art-cache`.
 
 ## Connect a device
 
