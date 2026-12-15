@@ -6,8 +6,11 @@ export const keywordPoints: Readonly<Record<string,number>> = {
  Overwhelm:1, Grit:1, Smuggle:2, Piloting:1, Plot:2, Fortify:1,
 };
 export type ScoreLine={label:string;value:number};
-export type CardStrength={score:number;grade:string;stats:number;cost:number;aspects:number;keywords:number;special:number;lines:ScoreLine[];unrated:string[];review:boolean};
-export function gradeFor(score:number){return score>=6?'S':score>=4?'A':score>=2?'B':score>=0?'C':score>=-2?'D':'F'}
+export type CardStrength={score:number;stats:number;cost:number;aspects:number;keywords:number;special:number;lines:ScoreLine[];unrated:string[];review:boolean};
+export function matchesScoreRange(score:number,min:string,max:string){
+ const lower=min.trim()===''?null:Number(min), upper=max.trim()===''?null:Number(max);
+ return (lower===null||!Number.isFinite(lower)||score>=lower)&&(upper===null||!Number.isFinite(upper)||score<=upper);
+}
 const bucket=(n:number)=>Math.min(4,Math.max(1,n));
 const number=(s:string)=>/^(a|an|one)$/i.test(s)?1:Number(s);
 const amount=(n:number,thresholds:number[])=>1+thresholds.filter(t=>n>=t).length;
@@ -74,5 +77,5 @@ export function cardStrength(card:Card):CardStrength|null{
  // keyword is not assumed to be printed on this card.
  if(!text.trim()&&card.keywords?.length)unrated.push('Keyword metadata without printed rules: '+card.keywords.join(', '));
  const score=stats+cost+aspects+keywords+special;
- return {score,grade:gradeFor(score),stats,cost,aspects,keywords,special,lines,unrated,review:unrated.length>0};
+ return {score,stats,cost,aspects,keywords,special,lines,unrated,review:unrated.length>0};
 }
