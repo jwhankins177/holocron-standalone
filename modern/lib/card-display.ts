@@ -95,9 +95,10 @@ export const defaultQuickFilters: QuickFilter[] = [
 ];
 
 export function validateCardDisplay(settings: Record<string, unknown>) {
-  const {rarityBorders, cardSort, quickFilters, highlight, showCardValues} = settings;
+  const {rarityBorders, cardSort, quickFilters, highlight, showCardValues, showCardScores} = settings;
   const validatedHighlight=highlight===undefined?undefined:validateHighlightSettings(highlight);
   if (rarityBorders !== undefined && typeof rarityBorders !== 'boolean') throw Error('Invalid rarity border setting');
+  if (showCardScores !== undefined && typeof showCardScores !== 'boolean') throw Error('Invalid card score setting');
   if (showCardValues !== undefined && typeof showCardValues !== 'boolean') throw Error('Invalid card value setting');
   if (cardSort !== undefined && (!Array.isArray(cardSort) || !cardSort.length || cardSort.length > 2 ||
     cardSort.some(rule => !rule || !Object.hasOwn(sortLabels, rule.key) || !['asc', 'desc'].includes(rule.direction)) ||
@@ -113,6 +114,7 @@ export function validateCardDisplay(settings: Record<string, unknown>) {
   return {
     ...(rarityBorders !== undefined && {rarityBorders}),
     ...(showCardValues !== undefined && {showCardValues}),
+    ...(showCardScores !== undefined && {showCardScores}),
     ...(validatedHighlight !== undefined && {highlight:validatedHighlight}),
     ...(cardSort !== undefined && {cardSort: cardSort as SortRule[]}),
     ...(quickFilters !== undefined && {quickFilters: quickFilters as QuickFilter[]}),
