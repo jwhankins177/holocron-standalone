@@ -78,8 +78,10 @@ Use `HOLOCRON_ALLOWED_ORIGINS` to add browser origins and
    service to the `main` branch. Railway builds and deploys new commits pushed
    to the connected branch. See Railway's guide to
    [services from GitHub](https://docs.railway.com/services#deploying-from-a-github-repo).
-2. In the service settings, set **Build Command** to `npm run build`,
-   **Start Command** to `npm run start:cloud`, and **Healthcheck Path** to
+2. Railway detects the root `Dockerfile`, which compiles the app separately from
+   the cached artwork layer. Do not run the full artwork build as a custom build
+   command when using Docker. The Dockerfile starts `node cloud-server.mjs`;
+   the existing `npm run start:cloud` override also works. Set **Healthcheck Path** to
    `/healthz`. Railway provides the `PORT` environment variable; the app
    listens on it. See [build and start commands](https://docs.railway.com/builds/build-and-start-commands)
    and [healthchecks](https://docs.railway.com/deployments/healthchecks).
@@ -118,6 +120,10 @@ instructions](https://docs.railway.com/infrastructure-as-code#migrating-from-con
 with the Railway CLI, migrate and cut over, then remove `railway.json` as
 directed. New services should use Railway's current Infrastructure as Code or
 service settings rather than Config as Code.
+
+### Build caching (v0.2.0)
+
+The first Docker build still generates the entire artwork library. Later app-only changes reuse the artwork stage and its large image layer. Catalog changes reuse cached WebP files where Railway retains the service-scoped cache. The Docker image excludes raw artwork, npm build dependencies, and local workspaces. The app shell and offline manifest are rebuilt on every code release, and the build fails if a required image is missing. The persistent `/data` volume is unchanged. To verify warm-build performance, compare the build logs of the first and second deployments; cold or evicted caches can still require a full artwork build. For local full builds, `npm run build` continues to work as before and now reuses converted WebP files in `.art-cache`.
 
 ## Connect a device
 

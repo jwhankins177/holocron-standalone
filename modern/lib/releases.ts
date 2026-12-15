@@ -1,6 +1,7 @@
 export type Release={version:string;date:string;title:string;changes:string[]};
 // Add each published release here. The Updates page displays the latest five.
 export const releases:Release[]=[
+ {version:'0.2.0',date:'2026-12-14',title:'Deployment optimization',changes:['Separate card artwork from app compilation in a multi-stage Docker build.','Reuse optimized artwork and keep raw images and build dependencies out of the production image.','Validate complete offline artwork before publishing.']},
  {version:'0.1.20',date:'2026-12-14',title:'Compact numeric card scores',changes:['Show only the raw signed number, without letter grades, in card info and the rating lab.','Filter units by minimum and maximum score; retain breakdowns and provisional ability indicators.']},
  {version:'0.1.19',date:'2026-12-14',title:'Base Card Score and comparison lab',changes:['Optional card scores in catalog, collection and card details.','Compare up to three units using the same transparent base rating.','Unclassified abilities are flagged; previous experimental synergy lab remains available.']},
  {version:'0.1.18',date:'2026-12-10',title:'Clean card price gallery and page controls',changes:['Show only card art and a single price line in grid and large-card views while values are enabled. Missing estimates show a dash. Tap artwork for details and card actions.','Make Refresh site and Save for offline use compact, matching other Options controls.']},

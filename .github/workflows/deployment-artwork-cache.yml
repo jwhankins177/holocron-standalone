@@ -1,0 +1,20 @@
+name: Deployment artwork cache tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  cache-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/artwork-cache.test.mjs
+      - name: Verify locked artwork dependencies install
+        run: npm ci --include=dev --no-audit --no-fund
+        working-directory: scripts/artwork-deps
+      - name: Verify WebP encoder
+        run: node -e "require('sharp')({create:{width:1,height:1,channels:3,background:'#000'}}).webp().toBuffer().then(b=>{if(b.toString('ascii',8,12)!=='WEBP')process.exit(1)})"
+        working-directory: scripts/artwork-deps
