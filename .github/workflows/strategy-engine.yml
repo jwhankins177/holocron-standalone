@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --import ./scripts/test-resolver.mjs --test tests/strategy-engine.test.mjs
+      - run: node --import ./scripts/test-resolver.mjs --test tests/strategy-engine.test.mjs tests/deck-workshop.test.mjs
       - name: Compile app shell without downloading art
         shell: bash
         run: |
