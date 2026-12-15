@@ -210,3 +210,5 @@ body { width: 100%; max-width: 100%; }
 .options-drilldown .options-status{position:static;margin:0;padding:9px 4px;background:none;border-top:1px solid var(--line)}
 .options-drilldown .options-version{margin:0;padding:5px 4px 1px;border-top:0;font-size:10px}
 @media(max-width:700px){.options-drilldown{width:min(350px,calc(100vw - 20px));max-height:min(70dvh,calc(100dvh - 110px))}.workspace-navigation nav .options-directory>button{min-height:56px}}
+
+.options-drilldown .options-submenu-body[hidden]{display:none!important}
