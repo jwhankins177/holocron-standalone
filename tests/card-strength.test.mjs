@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cardStrength,gradeFor} from '../modern/lib/card-strength.ts';
+import {cardStrength,matchesScoreRange} from '../modern/lib/card-strength.ts';
 import {validateBackup} from '../modern/lib/model.ts';
 const card=(extra={})=>({id:'TST_001',type:'Unit',cost:4,power:3,hp:6,aspects:['Vigilance','Heroism'],text:'Sentinel\nShielded',keywords:[],backText:'',epic:'',...extra});
-test('approved defensive score and grade',()=>{const r=cardStrength(card());assert.equal(r.score,5);assert.equal(r.grade,'A');assert.equal(r.review,false);assert.equal(r.keywords,5)});
+test('approved defensive numeric score',()=>{const r=cardStrength(card());assert.equal(r.score,5);assert.equal('grade' in r,false);assert.equal(r.review,false);assert.equal(r.keywords,5)});
 test('scales printed keywords and repeated aspect icons',()=>{const r=cardStrength(card({cost:1,power:1,hp:2,aspects:['Command','Command'],text:'Raid 2\nRestore 1\nExploit 1'}));assert.equal(r.score,4);assert.equal(r.aspects,-1)});
 test('granted keywords and complex text not silently scored',()=>{const r=cardStrength(card({text:'When Played: Give another unit Sentinel.',keywords:['Sentinel']}));assert.equal(r.keywords,0);assert.equal(r.review,true);assert.equal(r.unrated.length,1)});
 test('simple special buckets and Bounty',()=>{const r=cardStrength(card({text:'When Played: Draw 2 cards.\nBounty: Draw a card.'}));assert.equal(r.special,3);assert.equal(r.keywords,-2);assert.equal(r.review,false)});
-test('nonunits and missing stats excluded; grade boundaries',()=>{assert.equal(cardStrength(card({type:'Event'})),null);assert.equal(cardStrength(card({hp:null})),null);assert.deepEqual([6,4,2,0,-2,-3].map(gradeFor),['S','A','B','C','D','F'])});
+test('nonunits and missing stats excluded; score range boundaries',()=>{assert.equal(cardStrength(card({type:'Event'})),null);assert.equal(cardStrength(card({hp:null})),null);assert.deepEqual([6,4,2,0,-2,-3].filter(n=>matchesScoreRange(n,'-2','4')),[4,2,0,-2]);assert.equal(matchesScoreRange(-3,'',''),true);assert.equal(matchesScoreRange(99,'5',''),true);assert.equal(matchesScoreRange(0,'','0'),true);assert.equal(matchesScoreRange(1,'','0'),false)});
 test('score toggle survives backup validation',()=>{assert.equal(validateBackup({collection:[],decks:[],settings:{showCardScores:true}}).settings.showCardScores,true);assert.throws(()=>validateBackup({collection:[],decks:[],settings:{showCardScores:'yes'}}),/card score setting/)});
