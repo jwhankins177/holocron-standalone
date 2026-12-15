@@ -28,6 +28,6 @@ COPY --from=artwork /app/dist/art ./dist/art
 COPY --from=app-build /app/dist/ ./dist/
 COPY --from=app-build /app/public/catalog.json ./public/catalog.json
 COPY --from=app-build /app/package.json ./
-COPY --from=app-build /app/server.mjs /app/cloud-server.mjs /app/sync-server.mjs /app/owner-gate.mjs /app/card-values.mjs ./
+COPY --from=app-build /app/server.mjs /app/cloud-server.mjs /app/sync-server.mjs /app/owner-gate.mjs /app/card-values.mjs /app/price-history.mjs /app/meta-service.mjs ./
 EXPOSE 8080
 CMD ["node","cloud-server.mjs"]
