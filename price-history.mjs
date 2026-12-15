@@ -52,7 +52,8 @@ export function priceHistoryReport(snapshots,input,skipped=0){
   const a=quote(first,r),b=quote(last,r);if(a===null||b===null)return [];
   return [{id:r.id,foil:r.foil,count:r.count,first:a/100,last:b/100,change:(b-a)/100,totalChange:(b-a)*r.count/100}];
  }).sort((a,b)=>Math.abs(b.totalChange)-Math.abs(a.totalChange)||a.id.localeCompare(b.id)).slice(0,30):[];
- return {source:'TCGCSV',basis:'current-basket',generatedAt:new Date().toISOString(),points,movers,skipped,retentionDays:180};
+ const duplicates=last?rows.filter(r=>r.count>1).flatMap(r=>{const p=quote(last,r);return p===null?[]:[{id:r.id,foil:r.foil,count:r.count,unitPrice:p/100,extraValue:p*(r.count-1)/100}]}).sort((a,b)=>b.extraValue-a.extraValue||a.id.localeCompare(b.id)).slice(0,30):[];
+ return {source:'TCGCSV',basis:'current-basket',generatedAt:new Date().toISOString(),points,movers,duplicates,skipped,retentionDays:180};
 }
 /** One compact actual source-day snapshot; bounded storage, independent of workspace quantities. */
 export function createPriceHistory(directory,{retentionDays=180}={}){

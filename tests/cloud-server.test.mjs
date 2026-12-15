@@ -13,6 +13,7 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   const origins=[];
   const {server}=createCloudServer({
     database,
+    databasePath:':memory:',
     sitePassword:'test-only-long-owner-passphrase',
     registrationCode:'test-invite',
     catalogPath:fileURLToPath(new URL('../public/catalog.json',import.meta.url)),
@@ -40,6 +41,8 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   assert.equal((await request('/manifest.webmanifest')).status,401);
   assert.equal((await request('/api/catalog')).status,423);
   assert.equal((await request('/api/catalog/refresh',{method:'POST'})).status,423);
+  assert.equal((await request('/api/competitive-meta')).status,423);
+  assert.equal((await request('/api/card-values/history',{method:'POST'})).status,423);
   assert.equal((await request('/api/auth/login',{method:'POST'})).status,423);
   assert.deepEqual(await (await request('/api/site-access')).json(),{locked:true});
   let nonce='';
@@ -72,6 +75,11 @@ test('cloud server serves the app and authenticated API on one origin',async t=>
   const {token,user,...accountData}=await account.json();
   assert.equal(user.id,1);
   assert.equal(Object.hasOwn(accountData,'code'),false);
+  assert.equal((await request('/api/competitive-meta')).status,401);
+  assert.equal((await request('/api/card-values/history',{method:'POST'})).status,401);
+  assert.equal((await request('/api/competitive-meta',{headers:{Authorization:'Bearer '+token}})).status,403);
+  const history=await request('/api/card-values/history',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token,'X-Holocron-Request':'1','Content-Type':'application/json'},body:JSON.stringify({rows:[]})});
+  assert.equal(history.status,200);assert.deepEqual((await history.json()).points,[]);
   const pairing=await request('/api/auth/pairing-code',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token}});
   assert.equal(pairing.status,200);
   const {code,expiresAt}=await pairing.json();

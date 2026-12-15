@@ -14,7 +14,7 @@ test('archives real source days, deduplicates, tracks exact finish and missing c
   assert.equal((await readdir(dir)).length,2);
   const body={rows:[{id:'SOR_001',foil:false,count:2},{id:'SOR_002',foil:false,count:1}],selected:{id:'SOR_001',foil:true}};
   const report=await store.report(body);
-  assert.equal(report.points.length,2);assert.equal(report.points[0].value,4);assert.equal(report.points[1].value,6);assert.equal(report.points[1].priced,2);assert.equal(report.points[1].total,3);assert.equal(report.points[1].selected,5);assert.equal(report.movers[0].totalChange,2);
+  assert.equal(report.points.length,2);assert.equal(report.points[0].value,4);assert.equal(report.points[1].value,6);assert.equal(report.points[1].priced,2);assert.equal(report.points[1].total,3);assert.equal(report.points[1].selected,5);assert.equal(report.movers[0].totalChange,2);assert.equal(report.duplicates[0].extraValue,3);
   assert.equal((await createPriceHistory(dir).report(body)).points.length,2);
   await assert.rejects(store.report({rows:[{id:'../../file',foil:false,count:1}]}),/Invalid collection/);
  }finally{await rm(dir,{recursive:true,force:true})}
