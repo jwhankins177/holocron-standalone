@@ -188,3 +188,27 @@ body { width: 100%; max-width: 100%; }
 .list-delete-row{display:flex;align-items:stretch;gap:4px;min-width:0;max-width:100%}.list-delete-row>button:first-child{min-width:0;overflow-wrap:anywhere}.list-delete-row>button:last-child{flex:none;min-width:44px;min-height:44px}.cloud-backup-list{max-height:320px;overflow-y:auto}.cloud-backup-list .text-row>span{min-width:0;overflow-wrap:anywhere}.cloud-backup-list small{display:block}
 
 .deck-sort-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px;min-width:0}.deck-sort-controls>label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%;margin:0}.deck-sort-controls select{max-width:100%;min-width:0}.deck-sort-controls .checkbox{min-height:44px;flex-direction:row}.deck-sort-controls .checkbox input{flex:none;width:auto}
+
+/* Single-level Options drilldown: never stack flyouts on small screens. */
+.options-drilldown{overscroll-behavior:contain;overflow-x:hidden}
+.options-drilldown .options-quick-sync{padding:0 2px 10px;gap:5px}
+.workspace-navigation nav .options-drilldown .options-quick-sync>button{background:var(--teal);color:#fff;justify-content:center;font-weight:750;min-height:44px}
+.options-drilldown .workspace-sync-status{padding:3px 8px;text-align:left;min-width:0}
+.options-directory{display:grid;gap:3px;padding:7px 0}
+.workspace-navigation nav .options-directory>button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:8px 10px;text-align:left;white-space:normal;border:0;border-radius:8px;background:transparent;color:var(--ink)}
+.workspace-navigation nav .options-directory>button:hover{background:var(--panel-raised)}
+.options-directory-text{display:grid;gap:3px;min-width:0;flex:1;background:none!important;padding:0!important;margin:0!important}
+.options-directory-text>strong{font-size:13px;font-weight:700;color:var(--ink)}
+.options-directory-text>small{font-size:11px;font-weight:400;line-height:1.35;color:var(--muted)}
+.options-directory>button>svg{flex:none;color:var(--muted)}
+.options-submenu-header{display:flex;align-items:center;gap:10px;padding:2px 0 10px;border-bottom:1px solid var(--line)}
+.workspace-navigation nav .options-submenu-header>button{display:flex;align-items:center;justify-content:center;gap:3px;min-height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--ink);font-size:12px;white-space:nowrap}
+.options-submenu-header>strong{font-size:14px;min-width:0;overflow-wrap:anywhere}
+.options-drilldown .options-submenu-body{padding:10px 2px;border-bottom:0}
+.options-drilldown .options-submenu-body>small{font-size:11px;line-height:1.45;color:var(--muted);padding:3px 10px;overflow-wrap:anywhere}
+.options-empty{margin:10px;color:var(--muted);font-size:12px}
+.options-drilldown .options-status{position:static;margin:0;padding:9px 4px;background:none;border-top:1px solid var(--line)}
+.options-drilldown .options-version{margin:0;padding:5px 4px 1px;border-top:0;font-size:10px}
+@media(max-width:700px){.options-drilldown{width:min(350px,calc(100vw - 20px));max-height:min(70dvh,calc(100dvh - 110px))}.workspace-navigation nav .options-directory>button{min-height:56px}}
+
+.options-drilldown .options-submenu-body[hidden]{display:none!important}
