@@ -4,7 +4,7 @@ import {cp, mkdir, readFile, readdir, rename, writeFile} from 'node:fs/promises'
 import {resolve, join} from 'node:path';
 import {pathToFileURL, fileURLToPath} from 'node:url';
 import {downloadArtwork} from './artwork-download.mjs';
-import {materializeArtwork, assertArtworkComplete} from './artwork-cache.mjs';
+import {materializeArtwork, assertArtworkComplete, validateArtworkIndex} from './artwork-cache.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = join(root, 'dist');
@@ -104,12 +104,17 @@ if (!shellOnly) {
       if (++done % 1000 === 0) console.log(done + ' artwork files ready (' + reused + ' cached)');
     }
   }));
-  await assertArtworkComplete(artDir, artwork.keys());
+  const artworkIndex=await assertArtworkComplete(artDir, artwork.keys());
+  if(artOnly)await writeJson(join(output,'artwork-index.json'),artworkIndex);
   console.log('Bundled ' + catalog.cards.length + ' catalog entries and ' + done + ' artwork files; ' + reused + ' reused, ' + (done-reused) + ' converted.');
 }
 if (!artOnly) {
   if (process.argv.includes('--require-artwork')) {
-    await assertArtworkComplete(resolve(process.env.HOLOCRON_MANIFEST_ART_DIR || artDir), artwork.keys());
+    if(process.env.HOLOCRON_MANIFEST_ART_INDEX){
+      validateArtworkIndex(await readJson(resolve(process.env.HOLOCRON_MANIFEST_ART_INDEX)),artwork.keys());
+    }else{
+      await assertArtworkComplete(resolve(process.env.HOLOCRON_MANIFEST_ART_DIR || artDir), artwork.keys());
+    }
   }
   await import('./create-offline-manifest.mjs');
 }

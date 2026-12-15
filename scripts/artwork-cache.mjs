@@ -27,8 +27,14 @@ export async function materializeArtwork({hash,outputDir,cacheDir,convert}){
 }
 
 /** Check the shared layer against every catalog/battle reference. */
-export async function assertArtworkComplete(dir,hashes){
-  const present=new Set((await readdir(dir,{withFileTypes:true})).filter(e=>e.isFile()).map(e=>e.name));
+export function validateArtworkIndex(names,hashes=[]){
+  if(!Array.isArray(names)||names.some(name=>typeof name!=='string'||!/^[a-f0-9]{64}\.webp$/.test(name))||new Set(names).size!==names.length)throw Error('Invalid artwork index');
+  const present=new Set(names);
   const missing=[...hashes].filter(hash=>!present.has(hash+'.webp'));
   if(missing.length)throw Error('Missing '+missing.length+' artwork files: '+missing.slice(0,5).join(', '));
+  return [...names].sort();
+}
+export async function assertArtworkComplete(dir,hashes){
+  const names=(await readdir(dir,{withFileTypes:true})).filter(e=>e.isFile()&&/^[a-f0-9]{64}\.webp$/.test(e.name)).map(e=>e.name);
+  return validateArtworkIndex(names,hashes);
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {materializeArtwork,assertArtworkComplete} from '../scripts/artwork-cache.mjs';
+import {materializeArtwork,assertArtworkComplete,validateArtworkIndex} from '../scripts/artwork-cache.mjs';
 
 const hash='a'.repeat(64),other='b'.repeat(64);
 const webp=Buffer.from('524946460400000057454250','hex');
@@ -31,4 +31,18 @@ test('invalid converter output is rejected before publication',async()=>{
   await assert.rejects(materializeArtwork({hash,cacheDir:join(root,'cache'),outputDir:join(root,'out'),convert:async()=>Buffer.from('invalid')}),/Invalid converted WebP/);
   await assert.rejects(assertArtworkComplete(join(root,'out'),[hash]),/Missing 1 artwork/);
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('validated artwork index lists every required filename for shell-only builds',()=>{
+ const a=hash+'.webp',b=other+'.webp';
+ assert.deepEqual(validateArtworkIndex([b,a],[hash,other]),[a,b]);
+ assert.throws(()=>validateArtworkIndex([a],[hash,other]),/Missing 1 artwork/);
+ assert.throws(()=>validateArtworkIndex([a,a]),/Invalid artwork index/);
+ assert.throws(()=>validateArtworkIndex(['../secret']),/Invalid artwork index/);
+});
+test('Railway Dockerfile does not use unsupported bind mounts',async()=>{
+ const docker=await readFile(new URL('../Dockerfile',import.meta.url),'utf8');
+ assert.doesNotMatch(docker,/--mount=type=bind/);
+ assert.match(docker,/COPY --from=artwork \/app\/dist\/artwork-index\.json/);
+ assert.match(docker,/--shell-only --require-artwork/);
 });
