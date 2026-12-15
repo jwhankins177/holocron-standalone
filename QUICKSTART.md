@@ -185,3 +185,9 @@ workspace backup before resolving a conflict.
   build without clearing your sign-in or local collection.
 
 For v0.1.9 and later, an existing installed app can refresh its recovery worker before private access is unlocked. Open Options → Refresh site, unlock if prompted, then refresh again if needed. Do not clear site data. The recovery worker itself contains no collection or application assets; those remain protected. The site lock returns HTTP 423 so it does not invalidate the separate sync login.
+
+## Competitive meta and price history (v0.3.0)
+
+Tools → Market & competitive meta is protected by the existing site gate and cloud account session. SWU Stats public tournament endpoints provide event/standings metadata and are visibly credited. Full tournament decklist retrieval uses the documented SWU API endpoints only when you supply an authorized `HOLOCRON_SWUAPI_KEY` in Railway Variables. It is not exposed to clients; no key is required to use the source-linked local import path. The public feed may not identify formats or archetypes, and the app does not infer missing statistics. Sources: https://swustats.net/TCGEngine/Stats/APIs.php and https://api.swuapi.com/docs.
+
+The hosted server checks TCGCSV every six hours after a delayed startup. Each actual source day is stored as a compact gzip snapshot in the sibling `.prices.json.history` directory on the existing persistent volume (up to 180 recorded days). No history is fabricated. Set `HOLOCRON_AUTO_PRICE_REFRESH=0` to disable periodic checks; manual refresh remains available. The chart reprices the current collection at archived prices, not historical ownership. The price history is separate from workspace backup files; preserve the volume or copy its history directory for full recovery. Exported reports retain the current basket observations. The local meta archive can be exported separately and does not alter the collection. Test fixtures do not contact live providers.

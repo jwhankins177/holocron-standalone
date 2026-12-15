@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {dirname,join} from 'node:path';
 import {homedir} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
+import {createPriceHistory} from './price-history.mjs';
 
 const defaultCatalog=fileURLToPath(new URL('./public/catalog.json',import.meta.url));
 const defaultCache=process.env.HOLOCRON_PRICE_CACHE||join(homedir(),'.holocron','card-prices.json');
@@ -72,7 +73,7 @@ export function matchGroup(cards,products,prices,sourceUpdatedAt,fetchedAt){
  return values;
 }
 
-export function createCardValueService({catalogPath=defaultCatalog,cachePath=defaultCache,fetchImpl=globalThis.fetch,requestDelay=100,checkInterval=60000}={}){
+export function createCardValueService({catalogPath=defaultCatalog,cachePath=defaultCache,fetchImpl=globalThis.fetch,requestDelay=100,checkInterval=60000,historyStore=createPriceHistory(cachePath?cachePath+'.history':null)}={}){
  let snapshot=emptySnapshot(),loading,job,lastAttempt=0,error=null,progress='';
  async function load(){
   if(!loading)loading=(async()=>{
@@ -81,6 +82,7 @@ export function createCardValueService({catalogPath=defaultCatalog,cachePath=def
     const saved=JSON.parse(await readFile(cachePath,'utf8'));
     if(saved.source==='TCGCSV'&&validDate(saved.sourceUpdatedAt)&&validDate(saved.fetchedAt)&&saved.values&&typeof saved.values==='object'&&!Array.isArray(saved.values))snapshot=saved;
    }catch(err){if(err.code!=='ENOENT')console.warn('Card price cache could not be loaded; a refresh can rebuild it.')}
+   if(snapshot.sourceUpdatedAt)await historyStore.archive(snapshot).catch(()=>console.warn('Could not archive current price snapshot.'));
   })();
   await loading;
  }
@@ -126,6 +128,7 @@ export function createCardValueService({catalogPath=defaultCatalog,cachePath=def
    catch(err){await rm(temporary,{force:true}).catch(()=>{});throw err}
   }
   snapshot=next;
+  await historyStore.archive(next).catch(()=>console.warn('Price snapshot saved, but history archive failed.'));
   progress='Price database refreshed.';
  }
  const state=(includeValues=true)=>{
@@ -147,6 +150,7 @@ export function createCardValueService({catalogPath=defaultCatalog,cachePath=def
  };
  lookup.status=async(includeValues=true)=>{await load();return state(includeValues)};
  lookup.refresh=start;
+ lookup.history=async input=>{await load();return historyStore.report(input)};
  lookup.waitForIdle=async()=>{await job;return state()};
  return lookup;
 }

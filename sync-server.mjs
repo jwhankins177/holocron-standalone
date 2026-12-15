@@ -5,6 +5,7 @@ import {createServer} from 'node:http';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {createCardValueService} from './card-values.mjs';
+import {createMetaService} from './meta-service.mjs';
 
 const defaultCatalog = fileURLToPath(new URL('./public/catalog.json', import.meta.url));
 const tokenLifetime = 30 * 24 * 60 * 60 * 1000;
@@ -153,6 +154,7 @@ export function createSyncServer({
   database = new DatabaseSync(databasePath),
   fetchImpl = globalThis.fetch,
   cardValue = createCardValueService({catalogPath,fetchImpl,cachePath:databasePath===':memory:'?null:(process.env.HOLOCRON_PRICE_CACHE||databasePath+'.prices.json')}),
+  metaService = createMetaService({fetchImpl}),
 }={}) {
   const registrationCodeHash=typeof registrationCode==='string'&&registrationCode.trim()
     ?Buffer.from(digest(registrationCode.trim()),'hex')
@@ -361,6 +363,13 @@ export function createSyncServer({
         return json(response,401,{error:'invalid_credentials',message:'Username or password is incorrect.'},cors);
       }
       const user=authorize(request);
+      if(pathname==='/api/card-values/history'&&request.method==='POST'||pathname==='/api/competitive-meta'&&request.method==='GET'||pathname==='/api/competitive-meta/event'&&request.method==='GET'){
+        if(!user)return json(response,401,{error:'unauthorized'},cors);
+        if(request.headers['x-holocron-request']!=='1')return json(response,403,{error:'forbidden'},cors);
+        if(!limited('analytics:'+user.id+':'+pathname))return json(response,429,{error:'rate_limited',message:'Please wait before refreshing analytics again.'},cors);
+        const value=pathname==='/api/card-values/history'?await cardValue.history(await readBody(request)):pathname.endsWith('/event')?await metaService.detail(new URL(request.url,'http://localhost').searchParams.get('id')):await metaService.recent();
+        return json(response,200,value,{...cors,'Cache-Control':'no-store'});
+      }
       if(pathname==='/api/card-values'&&request.method==='GET'||pathname==='/api/card-values/refresh'&&request.method==='POST'){
         if(!user)return json(response,401,{error:'unauthorized'},cors);
         if(request.headers['x-holocron-request']!=='1')return json(response,403,{error:'forbidden'},cors);
@@ -492,7 +501,7 @@ export function createSyncServer({
       .run(digest(token),userId,Date.now()+tokenLifetime);
     return token;
   }
-  return {server,database,handleRequest};
+  return {server,database,handleRequest,cardValue};
 }
 
 if (process.argv[1]===fileURLToPath(import.meta.url)) {

@@ -53,11 +53,18 @@ export function createCloudServer({
     }
     void staticHandler(request,response);
   });
-  return {server,database:sync.database};
+  return {server,database:sync.database,cardValue:sync.cardValue};
 }
 
 if (process.argv[1]===fileURLToPath(import.meta.url)) {
-  const {server}=createCloudServer();
+  const {server,cardValue}=createCloudServer();
+  // Price source publishes daily; check every six hours, archiving only new source days.
+  // The delay avoids adding network work to startup/health checks.
+  if(process.env.HOLOCRON_AUTO_PRICE_REFRESH!=='0'){
+    const refresh=()=>void cardValue.refresh().catch(()=>console.warn('Scheduled price check failed.'));
+    const first=setTimeout(refresh,60000),interval=setInterval(refresh,6*60*60*1000);
+    first.unref();interval.unref();server.once('close',()=>{clearTimeout(first);clearInterval(interval)});
+  }
   server.on('error',error=>{
     console.error(error.message);
     process.exitCode=1;
