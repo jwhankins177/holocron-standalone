@@ -1,0 +1,26 @@
+.strategy-workbench{display:grid;gap:16px;max-width:1100px;margin:20px auto;color:inherit}
+.strategy-heading p,.strategy-workbench small,.strategy-workbench p{color:var(--muted)}
+.strategy-workbench h2,.strategy-workbench h3,.strategy-workbench p{margin:0}
+.strategy-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.strategy-tabs button[aria-pressed=true]{border-color:var(--accent);font-weight:700}
+.strategy-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.strategy-controls label{display:grid;gap:5px;min-width:0}
+.strategy-controls select,.strategy-controls input:not([type=checkbox]){width:100%;min-width:0}
+.strategy-controls .checkbox{display:flex;align-items:center}
+.strategy-row{display:grid;grid-template-columns:66px minmax(0,1fr);align-items:start;gap:12px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.strategy-art{padding:0;border:0;background:none;overflow:hidden}
+.strategy-art img{width:100%;height:auto;display:block;object-fit:contain}
+.strategy-name{font-weight:700;text-align:left;border:0;background:none;padding:0;white-space:normal}
+.strategy-row small{display:block;margin:4px 0;overflow-wrap:anywhere}
+.strategy-row ul,.strategy-warning ul{margin:6px 0;padding-left:20px}
+.strategy-tags{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+.strategy-tags span{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.strategy-overall{display:grid;gap:4px;border:1px solid var(--line);border-radius:12px;padding:14px}
+.strategy-overall strong{font-size:2rem}
+.strategy-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.strategy-metrics article{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.strategy-workbench progress{width:100%;accent-color:var(--accent)}
+.strategy-curve{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.strategy-curve div{display:grid;gap:6px;text-align:center;font-size:12px}
+.strategy-warning{border:1px solid var(--line);border-radius:10px;padding:12px}
+@media(max-width:600px){.strategy-controls,.strategy-metrics{grid-template-columns:1fr}.strategy-row{grid-template-columns:54px minmax(0,1fr)}}

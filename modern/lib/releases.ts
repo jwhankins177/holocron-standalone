@@ -1,6 +1,7 @@
 export type Release={version:string;date:string;title:string;changes:string[]};
 // Add each published release here. The Updates page displays the latest five.
 export const releases:Release[]=[
+ {version:'0.2.3',date:'2026-12-14',title:'Strategy workbench',changes:['Find conditional mechanical card synergies with reasons, ownership and Premier filters.','Analyze six deck-health dimensions with effective resource costs and playstyle targets.','Search unique cards by gameplay concepts and inspect printed evidence.']},
  {version:'0.2.2',date:'2026-12-14',title:'Filter and artwork variant fixes',changes:['Dismiss filter popovers on outside taps, focus changes, Escape or Done.','Show one representative per gameplay card when All art variants is off, with matched collection quantities and printing-specific edits preserved.']},
  {version:'0.2.1',date:'2026-12-14',title:'Railway build compatibility',changes:['Use a validated artwork index instead of unsupported Docker bind mounts.','Retain separate cached artwork and app layers, offline completeness checks and existing data.']},
  {version:'0.2.0',date:'2026-12-14',title:'Deployment optimization',changes:['Separate card artwork from app compilation in a multi-stage Docker build.','Reuse optimized artwork and keep raw images and build dependencies out of the production image.','Validate complete offline artwork before publishing.']},
