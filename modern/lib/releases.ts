@@ -1,6 +1,7 @@
 export type Release={version:string;date:string;title:string;changes:string[]};
 // Add each published release here. The Updates page displays the latest five.
 export const releases:Release[]=[
+ {version:'0.2.2',date:'2026-12-14',title:'Filter and artwork variant fixes',changes:['Dismiss filter popovers on outside taps, focus changes, Escape or Done.','Show one representative per gameplay card when All art variants is off, with matched collection quantities and printing-specific edits preserved.']},
  {version:'0.2.1',date:'2026-12-14',title:'Railway build compatibility',changes:['Use a validated artwork index instead of unsupported Docker bind mounts.','Retain separate cached artwork and app layers, offline completeness checks and existing data.']},
  {version:'0.2.0',date:'2026-12-14',title:'Deployment optimization',changes:['Separate card artwork from app compilation in a multi-stage Docker build.','Reuse optimized artwork and keep raw images and build dependencies out of the production image.','Validate complete offline artwork before publishing.']},
  {version:'0.1.20',date:'2026-12-14',title:'Compact numeric card scores',changes:['Show only the raw signed number, without letter grades, in card info and the rating lab.','Filter units by minimum and maximum score; retain breakdowns and provisional ability indicators.']},
