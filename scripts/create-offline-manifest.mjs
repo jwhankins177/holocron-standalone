@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {readFile, readdir, writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 
 const dist = new URL('../dist/', import.meta.url);
 const names = async path => (await readdir(new URL(path, dist))).sort();
@@ -7,7 +8,8 @@ const shell = ['./','index.html','catalog.json','manifest.webmanifest',
   'standalone-icon-32.png','standalone-icon-180.png','standalone-icon-192.png','standalone-icon-512.png',
   ...(await names('assets/')).map(file=>'assets/'+file),
   ...(await names('battle/')).map(file=>'battle/'+file)];
-const art = (await names('art/')).map(file=>'art/'+file);
+const artDir = process.env.HOLOCRON_MANIFEST_ART_DIR ? resolve(process.env.HOLOCRON_MANIFEST_ART_DIR) : new URL('art/',dist);
+const art = (await readdir(artDir)).filter(file=>/^[a-f0-9]{64}\.webp$/.test(file)).sort().map(file=>'art/'+file);
 const hash = createHash('sha256');
 for (const file of shell.slice(1)) hash.update(await readFile(new URL(file, dist)));
 hash.update(JSON.stringify(art));

@@ -1,16 +1,18 @@
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {cp, mkdir, readFile, readdir, rename, stat, writeFile} from 'node:fs/promises';
+import {cp, mkdir, readFile, readdir, rename, writeFile} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
 import {pathToFileURL, fileURLToPath} from 'node:url';
 import {downloadArtwork} from './artwork-download.mjs';
+import {materializeArtwork, assertArtworkComplete} from './artwork-cache.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = join(root, 'dist');
 const assetCache = resolve(process.env.HOLOCRON_ART_CACHE || join(root, '.art-cache'));
 const require = createRequire(process.env.HOLOCRON_BUILD_DEPS || import.meta.url);
-const vite = await import(pathToFileURL(require.resolve('vite')));
-const sharp = require(process.env.HOLOCRON_BUILD_SHARP || 'sharp');
+const artOnly = process.argv.includes('--art-only');
+const shellOnly = process.argv.includes('--shell-only');
+if (artOnly && shellOnly) throw Error('Choose either --art-only or --shell-only');
 const readJson = async path => JSON.parse(await readFile(path, 'utf8'));
 const writeJson = (path, data) => writeFile(path, JSON.stringify(data));
 
@@ -42,6 +44,7 @@ for (const card of catalog.cards) {
 }
 
 async function buildShell(emptyOutDir){
+const vite = await import(pathToFileURL(require.resolve('vite')));
 await vite.build({
   root,
   configFile: false,
@@ -57,43 +60,56 @@ await vite.build({
 });
 
 }
-const shellOnly = process.argv.includes('--shell-only');
-await buildShell(!shellOnly);
-await mkdir(join(output, 'art'), {recursive: true});
-await mkdir(assetCache, {recursive:true});
-for (const file of await readdir(join(root, 'public'))) {
-  if (file !== 'catalog.json') await cp(join(root, 'public', file), join(output, file), {recursive:true});
+const artDir = join(output, 'art');
+if (!artOnly) {
+  await buildShell(!shellOnly);
+  await mkdir(artDir, {recursive:true});
+  for (const file of await readdir(join(root, 'public'))) {
+    if (file !== 'catalog.json') await cp(join(root, 'public', file), join(output, file), {recursive:true});
+  }
+  await writeJson(join(output, 'catalog.json'), catalog);
+  await writeJson(join(output, 'battle/cards.json'), battle);
 }
-await writeJson(join(output, 'catalog.json'), catalog);
-await writeJson(join(output, 'battle/cards.json'), battle);
-if (shellOnly) {
+if (!shellOnly) {
+  const sharp = require(process.env.HOLOCRON_BUILD_SHARP || 'sharp');
+  // The cache key includes both conversion recipe and encoder version. Change
+  // webp-v1 when the resize/quality recipe changes.
+  const convertedCache = join(assetCache, 'webp-v1-sharp-' + sharp.versions.sharp);
+  await mkdir(artDir, {recursive:true});
+  await mkdir(assetCache, {recursive:true});
+  async function sourceImage(hash, url) {
+    if (process.env.HOLOCRON_SKIP_RAW_CACHE === '1') return downloadArtwork(url);
+    const path = join(assetCache, hash + '.img');
+    try {
+      return await readFile(path);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    const bytes = await downloadArtwork(url);
+    await writeFile(path + '.part', bytes);
+    await rename(path + '.part', path);
+    return bytes;
+  }
+  const jobs = artwork.entries();
+  let done = 0, reused = 0;
+  await Promise.all(Array.from({length:10}, async () => {
+    for (const [hash, url] of jobs) {
+      const hit = await materializeArtwork({
+        hash, outputDir:artDir, cacheDir:convertedCache,
+        convert:async () => sharp(await sourceImage(hash,url)).rotate()
+          .resize({width:450,height:660,fit:'inside',withoutEnlargement:true})
+          .webp({quality:78}).toBuffer(),
+      });
+      if (hit) reused++;
+      if (++done % 1000 === 0) console.log(done + ' artwork files ready (' + reused + ' cached)');
+    }
+  }));
+  await assertArtworkComplete(artDir, artwork.keys());
+  console.log('Bundled ' + catalog.cards.length + ' catalog entries and ' + done + ' artwork files; ' + reused + ' reused, ' + (done-reused) + ' converted.');
+}
+if (!artOnly) {
+  if (process.argv.includes('--require-artwork')) {
+    await assertArtworkComplete(resolve(process.env.HOLOCRON_MANIFEST_ART_DIR || artDir), artwork.keys());
+  }
   await import('./create-offline-manifest.mjs');
-  process.exit(0);
 }
-
-async function sourceImage(hash, url) {
-  const path = join(assetCache, hash + '.img');
-  try {
-    return await readFile(path);
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-  const bytes = await downloadArtwork(url);
-  await writeFile(path + '.part', bytes);
-  await rename(path + '.part', path);
-  return bytes;
-}
-
-const jobs = artwork.entries();
-let done = 0;
-await Promise.all(Array.from({length: 10}, async () => {
-  for (const [hash, url] of jobs) {
-    const bytes = await sourceImage(hash, url);
-    await sharp(bytes).rotate().resize({width:450,height:660,fit:'inside',withoutEnlargement:true})
-      .webp({quality:78}).toFile(join(output, 'art', hash + '.webp'));
-    if (++done % 1000 === 0) console.log(done + ' artwork files ready');
-  }
-}));
-console.log('Bundled ' + catalog.cards.length + ' catalog entries and ' + done + ' artwork files.');
-
-await import('./create-offline-manifest.mjs');

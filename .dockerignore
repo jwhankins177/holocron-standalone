@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+dist
+.art-cache
+package
+.env*
+*.zip
+*.bundle
+holocron-sync.sqlite*
+coverage
