@@ -1,6 +1,6 @@
 {
   "name": "holocron-standalone",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,6 +20,9 @@
   },
   "devDependencies": {
     "sharp": "0.35.5",
-    "vite": "8.3.8"
+    "vite": "8.3.7"
+  },
+  "overrides": {
+    "tinyglobby": "0.2.17"
   }
 }
