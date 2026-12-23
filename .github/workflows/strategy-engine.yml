@@ -12,14 +12,7 @@ jobs:
         with:
           node-version: '24'
       - run: node --import ./scripts/test-resolver.mjs --test tests/strategy-engine.test.mjs tests/deck-workshop.test.mjs tests/deck-optimizer.test.mjs tests/market-meta.test.mjs tests/card-values.test.mjs
+      - name: Install locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
       - name: Compile app shell without downloading art
-        shell: bash
-        run: |
-          if npm ci --include=dev --no-audit --no-fund 2>&1 | tee /tmp/holocron-install.log; then
-            node scripts/build.mjs --shell-only
-          elif grep -q '404 Not Found.*tinyglobby-0.2.27.tgz' /tmp/holocron-install.log; then
-            echo '::warning::Locked tinyglobby tarball unavailable on GitHub runner. Independently bundle source; full Vite build remains a Railway release gate.'
-            npm exec --yes --package=esbuild@0.25.12 -- esbuild main.tsx --bundle --packages=external --jsx=automatic --outdir=/tmp/holocron-bundle --loader:.png=file --loader:.svg=file --loader:.woff2=file --loader:.jpg=file --external:/standalone-icon-*.png
-          else
-            exit 1
-          fi
+        run: node scripts/build.mjs --shell-only
