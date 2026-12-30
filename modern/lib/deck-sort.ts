@@ -1,4 +1,4 @@
-import type {Card,Deck} from './model.ts';
+import type {Card,Deck,Entry} from './model.ts';
 
 export const deckSortOptions=[
  ['newest','Newest added'],
@@ -37,4 +37,15 @@ export function sortDecks(decks:readonly Deck[],byId:ReadonlyMap<string,Card>,fa
   }
  });
  return rows.map(row=>row.deck);
+}
+
+/** Count main-deck copies per tag, then rank by frequency with alphabetical ties. */
+export function sortDeckTags(entries:readonly Entry[],byId:ReadonlyMap<string,Card>,field:'keywords'|'traits') {
+ const counts=new Map<string,number>();
+ for(const {id,count} of entries){
+  for(const tag of new Set(byId.get(id)?.[field]||[])){
+   counts.set(tag,(counts.get(tag)||0)+count);
+  }
+ }
+ return [...counts].sort(([a,aCount],[b,bCount])=>bCount-aCount||collator.compare(a,b));
 }

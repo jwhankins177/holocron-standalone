@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sortDecks,isDeckSortMode} from '../modern/lib/deck-sort.ts';
+import {sortDecks,isDeckSortMode,sortDeckTags} from '../modern/lib/deck-sort.ts';
 import {validateBackup} from '../modern/lib/model.ts';
 
 const deck=(uid,name,leader,count)=>({uid,name,leader,base:'SOR_022',author:'',notes:'',deck:[{id:'SOR_049',count}],sideboard:[]});
@@ -32,4 +32,18 @@ test('preferences survive backup validation; older workspaces remain compatible'
  assert.throws(()=>validateBackup({...workspace,settings:{deckSort:'bad'}}),/Invalid deck sort/);
  assert.throws(()=>validateBackup({...workspace,settings:{deckFavoritesFirst:'false'}}),/Invalid favorites-first/);
  assert.equal(isDeckSortMode('name-asc'),true);
+});
+
+test('keyword and trait totals sort by copies descending, with alphabetical ties',()=>{
+ const cards=new Map([
+  ['a',{keywords:['Shielded','Raid'],traits:['Vehicle','Fighter']}],
+  ['b',{keywords:['Ambush','Raid','Raid'],traits:['Rebel','Official']}],
+  ['c',{keywords:['Support','Ambush'],traits:['Rebel','Ewok']}],
+  ['d',{keywords:['Hidden'],traits:['Droid']}],
+ ]);
+ const entries=[{id:'a',count:2},{id:'b',count:3},{id:'c',count:2},{id:'d',count:2},{id:'unknown',count:3}];
+ assert.deepEqual(sortDeckTags(entries,cards,'keywords'),[['Ambush',5],['Raid',5],['Hidden',2],['Shielded',2],['Support',2]]);
+ assert.deepEqual(sortDeckTags(entries,cards,'traits'),[['Rebel',5],['Official',3],['Droid',2],['Ewok',2],['Fighter',2],['Vehicle',2]]);
+ assert.deepEqual(sortDeckTags([...entries].reverse(),cards,'keywords'),sortDeckTags(entries,cards,'keywords'));
+ assert.deepEqual(sortDeckTags([],cards,'traits'),[]);
 });
