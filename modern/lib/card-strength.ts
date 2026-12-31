@@ -1,81 +1,93 @@
 import type {Card} from './model';
-
-export const CARD_SCORE_VERSION = '1.0';
-export const keywordPoints: Readonly<Record<string,number>> = {
- Ambush:3, Shielded:3, Support:3, Sentinel:2, Saboteur:2, Hidden:2,
- Overwhelm:1, Grit:1, Smuggle:2, Piloting:1, Plot:2, Fortify:1,
-};
+import {ABILITY_BUCKETS,abilityBlocks,assessAbility,cleanAbilityText,keywordPoints,pendingAbility,type AbilityAssessment,type AbilityBucket,type Coverage} from './card-ability-buckets';
+export {ABILITY_BUCKETS,ABILITY_POINTS,TOKEN_POINTS,TIMING_FACTORS,keywordPoints,scoreDeckFit} from './card-ability-buckets';
+export type {AbilityAssessment,AbilityBucket,Coverage,DeckFit} from './card-ability-buckets';
+export const CARD_SCORE_VERSION='2.0';
 export type ScoreLine={label:string;value:number};
-export type CardStrength={score:number;stats:number;cost:number;aspects:number;keywords:number;special:number;lines:ScoreLine[];unrated:string[];review:boolean};
+export type CardStrength={score:number;stats:number;cost:number;aspects:number;keywords:number;special:number;lines:ScoreLine[];unrated:string[];review:boolean;abilities:AbilityAssessment[];coverage:Record<Coverage,number>;bucketScores:Partial<Record<AbilityBucket,number>>;abilityPoints:number};
 export function matchesScoreRange(score:number,min:string,max:string){
- const lower=min.trim()===''?null:Number(min), upper=max.trim()===''?null:Number(max);
+ const lower=min.trim()===''?null:Number(min),upper=max.trim()===''?null:Number(max);
  return (lower===null||!Number.isFinite(lower)||score>=lower)&&(upper===null||!Number.isFinite(upper)||score<=upper);
 }
-const bucket=(n:number)=>Math.min(4,Math.max(1,n));
-const number=(s:string)=>/^(a|an|one)$/i.test(s)?1:Number(s);
-const amount=(n:number,thresholds:number[])=>1+thresholds.filter(t=>n>=t).length;
-function clean(text:string){
- let s=(text||'').replace(/<br\s*\/?\s*>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/[’‘]/g,"'").replace(/[–—]/g,'-');
- while(/\([^()]*\)/.test(s))s=s.replace(/\([^()]*\)/g,'');
- return s;
+/** Reprints of one mechanical identity must agree on the scoring inputs. */
+export function unitStatConflicts(cards:readonly Card[]):Set<string>{
+ const inputs=new Map<string,string>(),conflicts=new Set<string>();
+ for(const card of cards){
+  if(card.type!=='Unit')continue;
+  const core=card.core||card.id;
+  const signature=JSON.stringify([card.cost,card.power,card.hp,[...(card.aspects||[])].sort()]);
+  if(inputs.has(core)&&inputs.get(core)!==signature)conflicts.add(core);
+  else inputs.set(core,signature);
+ }
+ return conflicts;
 }
-// Only deterministic, explicit clauses. Unknown text is visible for review,
-// never treated as a confirmed zero-value effect.
-function effect(text:string):number|null{
- let m:RegExpMatchArray|null;
- if((m=text.match(/^deal (\d+) damage to (?:a|an|target|one) (?:enemy )?(?:non-leader )?unit$/i)))return amount(number(m[1]),[2,4,6]);
- if((m=text.match(/^heal (?:up to )?(\d+) damage from (?:your base|(?:a|an|another|target) friendly unit|(?:a|an|target) unit|a base)$/i)))return amount(number(m[1]),[3,5]);
- if((m=text.match(/^draw (a|one|\d+) cards?$/i)))return Math.min(4,number(m[1])+1);
- if((m=text.match(/^give (?:a|an|another|target) friendly unit (?:a|an|one|\d+) (shield|experience|advantage) tokens?$/i)))return ({shield:3,experience:2,advantage:1})[m[1].toLowerCase()]!;
- if(/^give (?:an|a|target) enemy unit (?:a|one) weakness token$/i.test(text))return 2;
- if(/^defeat (?:an|a|target) enemy non-leader unit$/i.test(text))return 4;
- if(/^defeat (?:an|a|target) enemy upgrade$/i.test(text))return 2;
- if(/^exhaust (?:an|a|target) enemy unit$/i.test(text))return 2;
- if(/^ready (?:a|an|another|target) friendly unit$/i.test(text))return 3;
- if(/^ready (?:all|each) friendly units?$/i.test(text))return 4;
- if(/^return (?:an|a|target) enemy (?:non-leader )?unit to its owner's hand$/i.test(text))return 3;
- if(/^capture (?:an|a|target) enemy (?:non-leader )?unit$/i.test(text))return 3;
- if(/^take control of (?:an|a|target) enemy (?:non-leader )?unit$/i.test(text))return 4;
- if(/^create (?:a|your) force token$/i.test(text))return 1;
- if((m=text.match(/^create (a|one|\d+) credit tokens?$/i)))return bucket(number(m[1]));
- if(/^your opponent discards (?:a|one) card$/i.test(text))return 2;
- if(/^each opponent draws (?:a|one) card$/i.test(text))return -2;
- if(/^this unit can't attack (?:enemy )?(?:bases|units)$/i.test(text))return -2;
- if((m=text.match(/^deal (\d+) damage to this unit$/i)))return -Math.min(3,number(m[1]));
- if((m=text.match(/^this unit gets \+(\d+)\/\+(\d+)( until the end of the phase)?$/i))&&m[1]===m[2])return bucket(number(m[1])+(m[3]?0:1));
- return null;
-}
+
 export function cardStrength(card:Card):CardStrength|null{
  if(card.type!=='Unit'||![card.power,card.hp,card.cost].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0))return null;
- const stats=card.power!+card.hp!, cost=-2*card.cost!, aspects=-Math.max(0,(card.aspects||[]).length-1);
- const lines:ScoreLine[]=[{label:'Attack + health',value:stats},{label:'Resource cost',value:cost},{label:'Aspect restriction',value:aspects}];
+ const text=cleanAbilityText(card.text);
+ const scaling=text.match(/(?:^|\n)\s*This unit gets \+(\d+)\/\+(\d+) for each resource you control\.?\s*(?:$|\n)/i);
+ if(card.hp===0&&!scaling)return null;
+ const printed=card.power!+card.hp!,dynamic=scaling?(Number(scaling[1])+Number(scaling[2]))*card.cost!:0;
+ const stats=printed+dynamic,cost=-2*card.cost!,aspects=-Math.max(0,(card.aspects||[]).length-1);
+ const lines:ScoreLine[]=[{label:'Printed attack + health',value:printed},{label:'Resource cost',value:cost},{label:'Aspect flexibility heuristic',value:aspects}];
+ if(scaling)lines.push({label:'Resource-scaled stats at '+card.cost+' resources',value:dynamic});
+ const abilities:AbilityAssessment[]=[],unrated:string[]=[];
+ const coverage:Record<Coverage,number>={modeled:0,estimated:0,classified:0,unclassified:0};
+ const bucketScores:Partial<Record<AbilityBucket,number>>={};
  let keywords=0,special=0;
- const unrated:string[]=[],seen=new Set<string>();
- const add=(label:string,value:number,isKeyword=false)=>{lines.push({label,value});if(isKeyword)keywords+=value;else special+=value};
- const text=clean(card.text);
- for(const raw of text.split(/[\n.;]+/)){
-  let clause=raw.trim();if(!clause)continue;
-  const fixed=Object.keys(keywordPoints).find(k=>new RegExp('^'+k+'$','i').test(clause));
-  if(fixed){if(!seen.has(fixed)){add(fixed,keywordPoints[fixed],true);seen.add(fixed)}continue}
-  const alternate=clause.match(/^(Smuggle|Piloting|Plot|Fortify)\s*(?:\[[^\]]+\]|[-:]\s*.+|\d+.*)$/i);
-  if(alternate){const k=Object.keys(keywordPoints).find(k=>k.toLowerCase()===alternate[1].toLowerCase())!;if(!seen.has(k)){add(k,keywordPoints[k],true);seen.add(k)}if(/:/.test(clause))unrated.push(clause);continue}
-  const variable=clause.match(/^(Raid|Restore|Exploit)\s+(\d+)$/i);
-  if(variable){const k=variable[1].toLowerCase();if(!seen.has(k)){add(clause,Number(variable[2]),true);seen.add(k)}continue}
-  const bounty=clause.match(/^Bounty\s*:\s*(.+)$/i);
-  if(bounty){const v=effect(bounty[1]);if(v!==null&&v>0)add('Bounty: '+bounty[1],-v,true);else unrated.push(clause);continue}
-  const trigger=clause.match(/^(When Played|On Attack|When Defeated|Coordinate)\s*:\s*(.+)$/i);
-  const v=effect(trigger?trigger[2]:clause);
-  if(v!==null){
-   const t=trigger?.[1].toLowerCase();
-   const mod=t==='when defeated'?-1:t==='on attack'?1:t==='coordinate'?-1:0;
-   add(clause,v>0?bucket(v+mod):v);
-  }else unrated.push(clause);
+ const add=(assessment:AbilityAssessment)=>{
+  abilities.push(assessment);coverage[assessment.status]++;
+  if(assessment.status!=='modeled')unrated.push(assessment.text+' — '+assessment.notes.join(' '));
+  if(assessment.points===null)return;
+  const points=assessment.points;
+  lines.push({label:assessment.text,value:points});
+  if(assessment.keyword)keywords+=points;else special+=points;
+  // Budget rounding is assigned to the last component so that bucket sums
+  // reconcile exactly to the scored ability, including optional gates.
+  const atoms=assessment.atoms;const factor=assessment.factor*(assessment.gateFactor??1);
+  const raw=atoms.reduce((s,x)=>s+x.points*x.factor*factor,0);
+  const optionalZero=assessment.gateOptional&&points===0&&Math.abs(raw)>.125;
+  let subtotal=0;
+  for(let i=0;i<atoms.length;i++){
+   const atom=atoms[i];const v=optionalZero?0:i===atoms.length-1?points-subtotal:Math.round(atom.points*atom.factor*factor*4)/4;
+   bucketScores[atom.bucket]=(bucketScores[atom.bucket]||0)+v;subtotal+=v;
+  }
+ };
+ if(scaling){
+  const scale=abilityBlocks(text).find(s=>/^this unit gets \+\d+\/\+\d+ for each resource you control$/i.test(s));
+  if(scale){const e=pendingAbility(scale,'Body already valued at printed resource cost; actual stats vary with resources.');add({...e,status:'estimated',buckets:['combat'],points:0,potential:0});}
  }
- if(card.backText)unrated.push('Reverse-face ability: '+card.backText);
- if(card.epic)unrated.push('Epic action: '+card.epic);
- // A catalog keyword can also be granted to another card, so a metadata-only
- // keyword is not assumed to be printed on this card.
- if(!text.trim()&&card.keywords?.length)unrated.push('Keyword metadata without printed rules: '+card.keywords.join(', '));
+ const seen=new Set<string>();
+ for(const rule of abilityBlocks(text)){
+  if(scaling&&/^this unit gets \+\d+\/\+\d+ for each resource you control$/i.test(rule))continue;
+  // Only distinct printed keyword lines are deduplicated; repeated triggers
+  // are separate printed abilities and are retained.
+  const a=assessAbility(rule,card.cost!);
+  if(a.keyword&&!/^bounty\b/i.test(rule)){
+   const key=rule.toLowerCase();if(seen.has(key))continue;seen.add(key);
+  }
+  add(a);
+ }
+ if(card.backText)add(pendingAbility('Reverse-face ability: '+card.backText,'Reverse/alternate face is a separate mode.'));
+ if(card.epic)add(pendingAbility('Epic action: '+card.epic,'Epic action requires separate mode analysis.'));
+ if(!text.trim()&&card.keywords?.length)add(pendingAbility('Keyword metadata: '+card.keywords.join(', '),'No printed rule text to verify the keywords.'));
  const score=stats+cost+aspects+keywords+special;
- return {score,stats,cost,aspects,keywords,special,lines,unrated,review:unrated.length>0};
+ return {score,stats,cost,aspects,keywords,special,lines,unrated,review:coverage.estimated+coverage.classified+coverage.unclassified>0,abilities,coverage,bucketScores,abilityPoints:keywords+special};
+}
+/** Flag genuine scoring disagreements across reworded/errata printings too.
+ * Identical rules bypass the parser, so the large gallery stays inexpensive. */
+export function unitScoreConflicts(cards:readonly Card[]):Set<string>{
+ const conflicts=unitStatConflicts(cards),first=new Map<string,Card>();
+ const rules=(c:Card)=>JSON.stringify([c.text,c.backText,c.epic,...(c.text?.trim()?[]:[...(c.keywords||[])].sort())]);
+ for(const card of cards){
+  if(card.type!=='Unit')continue;
+  const core=card.core||card.id;
+  if(conflicts.has(core))continue;
+  const prior=first.get(core);
+  if(!prior){first.set(core,card);continue}
+  if(rules(prior)===rules(card))continue;
+  const a=cardStrength(prior),b=cardStrength(card);
+  if(a?.score!==b?.score||a?.review!==b?.review)conflicts.add(core);
+ }
+ return conflicts;
 }
