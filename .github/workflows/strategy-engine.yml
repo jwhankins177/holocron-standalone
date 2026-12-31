@@ -12,6 +12,8 @@ jobs:
         with:
           node-version: '24'
       - run: node --import ./scripts/test-resolver.mjs --test tests/strategy-engine.test.mjs tests/deck-workshop.test.mjs tests/deck-optimizer.test.mjs tests/market-meta.test.mjs tests/card-values.test.mjs tests/card-strength.test.mjs
+      - name: Audit card score coverage
+        run: npm run audit:cards
       - name: Install locked dependencies
         run: npm ci --include=dev --no-audit --no-fund
       - name: Compile app shell without downloading art
